@@ -9,8 +9,8 @@
 ├── profile.php            # 个人资料页（需登录，本人编辑）
 ├── user.php               # 公开个人主页（user.php?uid=1，展示账号信息）
 ├── captcha.php            # 图形验证码图片端点（?preview=1 用于后台预览/测试）
-├── install.php            # 安装向导（首次部署用，安装后请删除）
-├── install.lock           # 安装锁文件（安装后自动生成，防止重复安装）
+├── install.php            # 安装向导（首次部署用；安装成功后自动锁定，建议删除）
+├── install.lock           # 安装锁文件（运行时生成，不提交；和 config.php 任一存在都会锁定安装向导）
 │
 ├── admin.php              # 管理后台入口别名（等同 admin/index.php）
 ├── admin/                 # 管理员后台（需管理员权限）
@@ -45,19 +45,31 @@
 │   └── logs/              #   运行日志（app-YYYY-MM-DD.log）
 │
 ├── database/
-│   └── schema.sql         # 数据库表结构（安装向导自动执行）
+│   ├── schema.sql         # 数据库表结构源文件（构建时生成 schema.php）
+│   └── schema.php         # 构建产物：安装向导优先读取（不提交，发布包内生成）
 │
 ├── partials/              # 视图公共片段（禁止 Web 直接访问）
 │   ├── header.php         #   页头（HTML 头部 + 顶部栏 + 右上角用户菜单 + 提示框）
 │   └── footer.php         #   页脚
 │
-├── docs/                  # 项目文档（禁止 Web 访问，本地查阅）
+├── docs/                  # 项目文档（不进入发布包，本地/仓库查阅）
 │   ├── README.md
+│   ├── RELEASE.md         # 构建、发布与手动部署流程
 │   ├── DEPLOY.md
 │   ├── STRUCTURE.md       # 本文件
 │   ├── EXTEND.md          # 扩展开发指南
 │   └── DESIGN.md          # UI 设计规范
 │
+├── tools/                 # 本地工具（不进入发布包）
+│   ├── build.php          # 构建发布包
+│   ├── api_probe.py       # API 命令行测试脚本
+│   └── api_probe_qt.py    # API 图形测试工具
+│
+├── tests/                 # 构建产物冒烟测试（不进入发布包）
+│   └── smoke.php
+│
+├── .github/workflows/     # GitHub Actions：ci.yml / release.yml
+├── dist/                  # 构建输出（不提交）
 ├── .htaccess              # 根目录重写与目录保护（Apache）
 └── .gitignore
 ```
@@ -74,7 +86,8 @@ profile.php 顶部 require app/core/bootstrap.php
    │  ├─ 设置错误显示
    │  ├─ require functions.php（加载辅助函数）
    │  ├─ 设置时区
-   │  ├─ 启动安全 Session
+   │  ├─ 启动安全 Session（严格模式、HTTPS 下 Secure Cookie）
+   │  ├─ 输出安全响应头
    │  └─ 注册类自动加载（App\Core\* → app/core/*，App\Models\* → app/models/*）
    │
    ▼

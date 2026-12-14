@@ -8,6 +8,9 @@ RedirectMatch 403 ^/storage/
 RedirectMatch 403 ^/database/
 RedirectMatch 403 ^/docs/
 RedirectMatch 403 ^/partials/
+RedirectMatch 403 ^/tools/
+RedirectMatch 403 ^/README\.md$
+RedirectMatch 403 ^/MCLauncherUpdated\.zip$
 
 # 禁止访问安装锁与隐藏文件
 RedirectMatch 403 ^/install\.lock$

@@ -48,7 +48,9 @@ return [
         'register_max_per_ip'   => 3,     // 同一 IP 在窗口期内最多注册几个账号，0 或负数=关闭限制
         'register_window_minutes' => 60,  // 注册频率统计窗口（分钟）
         'session_name'          => 'APPSESSID',
-        'session_cookie_secure' => false, // 启用 HTTPS 后改为 true
+        'session_cookie_secure' => false, // 启用 HTTPS 后改为 true（HTTPS 请求下代码也会自动强制 Secure）
+        'trusted_proxies'       => [],    // 仅当站点位于可信反向代理/CDN 后面时填写代理 IP 或 CIDR，
+                                          // 例如 ['127.0.0.1', '172.16.0.0/12']；默认不信任 X-Forwarded-For。
     ],
 
     /*

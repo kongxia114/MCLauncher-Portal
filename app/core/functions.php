@@ -155,7 +155,14 @@ if (!function_exists('with_input')) {
     /** 把当前 POST 输入存入 session，供跳转后 old() 回填。 */
     function with_input(): void
     {
-        $_SESSION['_old'] = $_POST;
+        $data = $_POST;
+        // 不把密码、验证码、CSRF token 等敏感字段写进 Session。
+        foreach (array_keys($data) as $key) {
+            if (preg_match('/pass(word|wd)?|token|captcha|secret/i', (string) $key)) {
+                unset($data[$key]);
+            }
+        }
+        $_SESSION['_old'] = $data;
     }
 }
 

@@ -1,5 +1,7 @@
 # 部署指南
 
+> 构建与发包流程见 [RELEASE.md](RELEASE.md)。生产环境请使用 GitHub Release 中的发布包，而不是把源码仓库完整上传。
+
 ## 一、环境要求
 
 | 组件 | 版本要求 | 备注 |
@@ -18,9 +20,9 @@
 
 ## 二、上传文件
 
-1. 将项目**所有文件**（含隐藏文件 `.htaccess`、`.gitignore`）上传到服务器 Web 根目录
-   - 常见路径：`public_html/`、`www/`、`htdocs/`
-   - 注意：FTP 工具默认可能不显示隐藏文件，需开启「显示隐藏文件」选项
+1. 从 GitHub Release 下载 `MCLauncher-Portal-<版本号>.zip`，解压到服务器 Web 根目录（常见路径：`public_html/`、`www/`、`htdocs/`）
+   - 发布包已包含 `.htaccess` 等隐藏文件；如果使用 FTP 手动上传，请开启「显示隐藏文件」选项
+   - **不要把源码仓库的 `docs/`、`tools/`、`tests/`、`README.md` 上传到生产环境**
 2. 确保目录结构完整，不要遗漏 `app/`、`partials/` 等子目录
 
 ## 三、设置目录权限
@@ -54,13 +56,14 @@ chown -R www-data:www-data app/config uploads storage/logs
 
 ## 五、安装完成后
 
-1. **删除 `install.php`**（必须，防止他人重新配置你的数据库）
+1. **删除 `install.php`**（强烈推荐）。新版安装向导在检测到 `app/config/config.php` 或 `install.lock` 后会自动锁定并返回 403，不会再次进入安装流程。
 2. 访问首页，用管理员账号登录，测试注册 / 登录 / 后台功能
 3. 登录后进入「管理后台 → 用户管理」可管理用户
+4. 清理或禁止访问非运行文件：删除旧服务器上可能残留的 `HANDOVER.md`、`README.md`、`docs/`、`tools/`、旧的 `database/schema.sql`；禁止 Web 访问 `storage/logs/`。新发布包中的 `database/schema.php` 只用于安装，请用 Nginx 规则禁止访问 `database/`，不要把它当作文档下载。Nginx 必须按第六节配置访问限制。
 
 ## 六、Nginx 配置参考
 
-本项目的 `.htaccess` 仅对 Apache 生效。若使用 **Nginx**，需在站点配置中添加：
+本项目的 `.htaccess` 仅对 Apache 生效。**若使用 Nginx / OpenLiteSpeed 等不读取 `.htaccess` 的环境，以下规则必须配置**，否则 `storage/logs/`、`database/`，以及旧服务器上残留的 `HANDOVER.md`、`docs/`、`tools/` 等仍可能被直接下载：
 
 ```nginx
 server {
@@ -69,9 +72,12 @@ server {
     root  /path/to/project;       # 项目根目录
     index index.php index.html;
 
-    # 禁止访问敏感目录
-    location ~ ^/(app|storage|database|docs|partials)/ { deny all; }
-    location ~ /\. { deny all; }
+    # 禁止访问敏感目录与安装向导（Nginx 不读取 .htaccess）
+    location = /install.php { deny all; }       # 更推荐安装完成后直接删除
+    location = /HANDOVER.md { deny all; }
+    location = /README.md { deny all; }
+    location ~ ^/(app|storage|database|docs|partials|tools|tests)/ { deny all; }
+    location ~ /\.(?!well-known) { deny all; }
 
     # 上传目录禁止执行 PHP
     location ^~ /uploads/ {

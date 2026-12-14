@@ -191,7 +191,79 @@ class Auth
 
     public static function clientIp(): string
     {
-        return $_SERVER['HTTP_X_FORWARDED_FOR'] ?? $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
+        $remote = (string) ($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0');
+
+        // 只有请求来自 config('security.trusted_proxies') 列出的可信代理时，
+        // 才读取 X-Forwarded-For，并从右往左取第一个非可信代理地址。
+        // 默认列表为空，因此默认只使用 REMOTE_ADDR，不能伪造。
+        $trusted = config('security.trusted_proxies', []);
+        if (is_string($trusted)) {
+            $trusted = array_map('trim', explode(',', $trusted));
+        }
+        if (!is_array($trusted) || !$trusted || !self::ipInList($remote, $trusted)) {
+            return $remote;
+        }
+
+        $xff = (string) ($_SERVER['HTTP_X_FORWARDED_FOR'] ?? '');
+        if ($xff === '') {
+            return $remote;
+        }
+        $ips = array_map('trim', explode(',', $xff));
+        for ($i = count($ips) - 1; $i >= 0; $i--) {
+            $ip = $ips[$i];
+            if (filter_var($ip, FILTER_VALIDATE_IP) && !self::ipInList($ip, $trusted)) {
+                return $ip;
+            }
+        }
+        return $remote;
+    }
+
+    /** IP 是否命中列表（支持单个 IP 和 IPv4/IPv6 CIDR）。 */
+    private static function ipInList(string $ip, array $list): bool
+    {
+        if (!filter_var($ip, FILTER_VALIDATE_IP)) {
+            return false;
+        }
+        $bin = inet_pton($ip);
+        if ($bin === false) {
+            return false;
+        }
+        foreach ($list as $entry) {
+            $entry = trim((string) $entry);
+            if ($entry === '') {
+                continue;
+            }
+            if (strpos($entry, '/') === false) {
+                if (filter_var($entry, FILTER_VALIDATE_IP) && $entry === $ip) {
+                    return true;
+                }
+                continue;
+            }
+            [$subnet, $bits] = explode('/', $entry, 2);
+            if (!filter_var($subnet, FILTER_VALIDATE_IP) || !preg_match('/^\d+$/', $bits)) {
+                continue;
+            }
+            $subnetBin = inet_pton($subnet);
+            $bits = (int) $bits;
+            $maxBits = strlen($bin) * 8;
+            if ($subnetBin === false || strlen($subnetBin) !== strlen($bin)
+                || $bits < 0 || $bits > $maxBits) {
+                continue;
+            }
+            $fullBytes = intdiv($bits, 8);
+            if ($fullBytes > 0 && substr($bin, 0, $fullBytes) !== substr($subnetBin, 0, $fullBytes)) {
+                continue;
+            }
+            $remain = $bits % 8;
+            if ($remain > 0) {
+                $mask = (0xFF << (8 - $remain)) & 0xFF;
+                if ((ord($bin[$fullBytes]) & $mask) !== (ord($subnetBin[$fullBytes]) & $mask)) {
+                    continue;
+                }
+            }
+            return true;
+        }
+        return false;
     }
 
     /* ---------------- 注册频率限制（防同 IP 批量注册） ---------------- */

@@ -33,22 +33,48 @@
   - `curl`：GitHub 仓库/Release 同步
   - `gd`：图形验证码
 - 不需要 Composer，也没有构建步骤
-- Apache（支持 `.htaccess`）或 Nginx
+- Apache（支持 `.htaccess`）或 Nginx（**Nginx 不读取 `.htaccess`，必须按 `docs/DEPLOY.md` 配置访问限制**）
 
 ## 快速开始
 
-1. 将项目文件上传到网站根目录
+1. 将**发布包 ZIP** 解压到网站根目录（不要直接上传源码仓库里的 `docs/`、`tools/`、`tests/`；本地验证也可以用源码，但生产环境请使用构建产物）
 2. 确保以下目录可写：
    - `app/config/`：安装向导写入 `config.php`
    - `uploads/`：用户头像
    - `storage/logs/`：日志
 3. 浏览器访问 `install.php`，填写数据库连接和管理员账号
-4. 安装成功后，**删除 `install.php`**
+4. 安装成功后安装向导会自动锁定（再次访问返回 403）；**仍建议删除 `install.php`**
 5. 进入首页；管理员可访问 `admin.php` 进入后台
 6. 在后台「下载仓库」中添加 GitHub 仓库地址
 7. 在后台「程序管理」中查看同步结果、版本和平台下载项
 
 > 对外发布时请确保站点使用 HTTPS，并确认 `app/config/config.php` 永远不会提交到仓库。
+
+## 构建与发布
+
+正式发布流程是“源码 → 构建 → 发布包 → 手动部署”：
+
+```bash
+php tools/build.php --version 1.0.0
+php tests/smoke.php
+```
+
+构建产物在 `dist/`：
+
+- `dist/site/`：干净的站点目录
+- `dist/MCLauncher-Portal-1.0.0.zip`：可直接解压到站点根目录的发布包
+- `dist/MCLauncher-Portal-1.0.0.zip.sha256`：校验和
+- `dist/build-manifest.json`：文件清单
+
+发布包不包含 `app/config/config.php`、`install.lock`、用户上传文件、日志、`docs/`、`tools/`、`tests/`、原始 `database/schema.sql` 等内容；数据库结构会在构建时从 `database/schema.sql` 生成 `database/schema.php`。
+
+GitHub Actions 流程：
+
+- push 到 `main` 或创建 PR：只跑 CI（PHP 语法检查 + 构建 + 冒烟测试），不发布
+- 推送 `v*` tag 或手动触发 `Build and Release`：构建并创建 GitHub Release，附件为 ZIP、校验和、构建清单
+- 当前采用**手动部署**：从 Release 下载 ZIP，通过主机面板上传；不要覆盖线上 `app/config/config.php` 和 `install.lock`
+
+详细步骤见 [docs/RELEASE.md](docs/RELEASE.md) 和 [docs/DEPLOY.md](docs/DEPLOY.md)。
 
 ## 数据与下载
 
@@ -117,11 +143,14 @@ SYNC_API_KEY  -> 仅用于发布后触发 /sync.php
 - 启动器内置的 JSON API Key 可以被从客户端包中提取，只能作为防爬虫/防误用门槛
 - 同步密钥不进入启动器，风险范围更小，但仍应视为共享密钥
 - 建议强制 HTTPS、定期轮换密钥、限制数据库权限
+- 安装后安装向导自动锁定；发布包已排除 `docs/`、`tools/`、`tests/`、原始 `database/schema.sql` 等内容，但仍应禁止 Web 访问 `storage/logs/`，并在旧服务器上清理残留的 `HANDOVER.md`、`docs/`、`tools/`、`database/schema.sql`（Nginx 必须配置访问规则，见 `docs/DEPLOY.md`）
 
 ## 本地测试工具
 
-仓库附带可选的本地 API 测试工具（不需要上传服务器）：
+仓库附带可选的本地工具（都不需要上传服务器）：
 
+- `tools/build.php`：构建发布包（需要 PHP CLI）
+- `tests/smoke.php`：对构建产物做冒烟测试
 - `tools/api_probe.py`：命令行测试程序列表、版本和平台资源
 - `tools/api_probe_qt.py`：PyQt6 图形化测试界面
 

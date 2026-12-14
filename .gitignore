@@ -15,6 +15,10 @@ storage/logs/*
 Thumbs.db
 *.log
 
+# 构建产物（GitHub Actions 只发布 Release，不提交 dist）
+/dist/
+/database/schema.php
+
 # 部署产物 / 开发者交接文档（不公开）
 HANDOVER.md
 MCLauncherUpdated.zip
@@ -22,8 +26,11 @@ MCLauncherUpdated.zip
 Modern Gradient.md
 
 # 本地测试残留
+/tests/.tmp/
 __pycache__/
 *.pyc
 api_dump/
 tools/api_dump/
+.idea/
+.vscode/
 

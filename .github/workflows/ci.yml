@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: zip, mbstring, fileinfo
+          coverage: none
+
+      - name: Build package
+        run: php tools/build.php --version "ci-${GITHUB_SHA::7}"
+
+      - name: Run smoke tests
+        run: php tests/smoke.php
+
+      - name: Upload CI artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mclauncher-portal-ci
+          path: dist/
+          retention-days: 7

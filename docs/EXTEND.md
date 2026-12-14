@@ -111,8 +111,10 @@ CREATE TABLE IF NOT EXISTS `articles` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 ```
 
+> 构建脚本会把 `database/schema.sql` 编译成 `database/schema.php` 放进发布包；不要手改生成的 `schema.php`。如果是发布包环境，改完 `schema.sql` 后需要重新构建才会带上新表。
+
 2. 让表生效（二选一）：
-   - **重新运行安装向导**：删除 `install.lock`，访问 `install.php`，向导会执行新的 `schema.sql`（`IF NOT EXISTS` 不会破坏已有数据）
+   - **重新运行安装向导**：删除 `install.lock` 和 `app/config/config.php`，访问 `install.php`，向导会执行新的数据库结构（`IF NOT EXISTS` 不会破坏已有数据；发布包需先重新构建以更新 `schema.php`）
    - **手动导入**：在 phpMyAdmin 中执行上述 SQL
 
 ---

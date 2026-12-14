@@ -33,21 +33,37 @@ require_once __DIR__ . '/functions.php';
 date_default_timezone_set((string) config('app.timezone', 'Asia/Shanghai'));
 
 /* 4. 安全的 Session */
+$__requestIsHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+    || (($_SERVER['SERVER_PORT'] ?? '') == 443)
+    || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
 if (session_status() === PHP_SESSION_NONE) {
     $sec = config('security', []);
+    ini_set('session.use_strict_mode', '1');
+    ini_set('session.use_only_cookies', '1');
     session_name((string) ($sec['session_name'] ?? 'APPSESSID'));
     session_set_cookie_params([
         'lifetime' => 0,
         'path'     => '/',
         'domain'   => '',
-        'secure'   => (bool) ($sec['session_cookie_secure'] ?? false),
+        // 即使配置忘了改，HTTPS 请求下也强制 Secure，避免 Cookie 通过明文传输。
+        'secure'   => (bool) ($sec['session_cookie_secure'] ?? false) || $__requestIsHttps,
         'httponly' => true,
         'samesite' => 'Lax',
     ]);
     session_start();
 }
 
-/* 5. 类自动加载（App\Core -> app/core，App\Models -> app/models，文件名小写） */
+/* 5. 安全响应头（所有通过 bootstrap 的 PHP 页面） */
+header('X-Content-Type-Options: nosniff');
+header('X-Frame-Options: DENY');
+header('Referrer-Policy: strict-origin-when-cross-origin');
+header('Permissions-Policy: geolocation=(), microphone=(), camera=()');
+header("Content-Security-Policy: frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'");
+if ($__requestIsHttps) {
+    header('Strict-Transport-Security: max-age=31536000');
+}
+
+/* 6. 类自动加载（App\Core -> app/core，App\Models -> app/models，文件名小写） */
 spl_autoload_register(function (string $class): void {
     $prefix = 'App\\';
     if (strncmp($class, $prefix, strlen($prefix)) !== 0) {

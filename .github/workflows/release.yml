@@ -1,0 +1,104 @@
+name: Build and Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '发布版本号（不带 v，例如 1.0.0）'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: zip, mbstring, fileinfo
+          coverage: none
+
+      - name: Resolve version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            version="$(printf '%s' "$INPUT_VERSION" | tr -d '\r\n' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; s/^[vV]//')"
+            tag="v$version"
+          else
+            tag="$GITHUB_REF_NAME"
+            version="${tag#v}"
+          fi
+          if [ -z "$version" ]; then
+            echo "版本号不能为空" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Building $tag (version $version)"
+
+      - name: Build package
+        run: php tools/build.php --version "${{ steps.version.outputs.version }}"
+
+      - name: Run smoke tests
+        run: php tests/smoke.php
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ steps.version.outputs.version }}
+          path: dist/
+          retention-days: 30
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: release-${{ needs.build.outputs.version }}
+          path: dist
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.tag }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          zip="MCLauncher-Portal-${VERSION}.zip"
+          sha="${zip}.sha256"
+          manifest="build-manifest.json"
+          test -f "dist/${zip}"
+          test -f "dist/${sha}"
+          test -f "dist/${manifest}"
+          notes="Built from ${GITHUB_SHA}. Download ${zip} and upload it manually to the site root. Keep app/config/config.php, install.lock, uploads/ and storage/logs/. See docs/DEPLOY.md for details."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "dist/${zip}" "dist/${sha}" "dist/${manifest}" --clobber
+            gh release edit "$TAG" --title "MCLauncher Portal $TAG" --notes "$notes"
+          else
+            gh release create "$TAG" "dist/${zip}" "dist/${sha}" "dist/${manifest}" \
+              --target "$GITHUB_SHA" \
+              --title "MCLauncher Portal $TAG" \
+              --notes "$notes"
+          fi
+          echo "Release ready: $TAG"

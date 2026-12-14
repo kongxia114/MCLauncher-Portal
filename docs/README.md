@@ -1,6 +1,6 @@
 # PHP 网站框架（含账号系统）
 
-一个开箱即用的基础 PHP 网站框架，自带**完整账号系统**与**管理员后台**，采用 GitHub（Primer）风格的浅色 UI。代码为纯原生 PHP 直访文件结构，无需 Composer，上传到服务器即可运行。
+一个开箱即用的基础 PHP 网站框架，自带**完整账号系统**与**管理员后台**，采用 GitHub（Primer）风格的浅色 UI。代码为纯原生 PHP 直访文件结构，无需 Composer，发布包解压到服务器即可运行。
 
 ## ✨ 功能特性
 
@@ -21,7 +21,7 @@
 - **一键安装向导**：首次访问自动引导配置数据库与管理员账号，幂等可重复执行；安装完成后自动进入首页
 - **自动识别部署环境**：站点域名、协议、子目录均从当前请求自动推导，`app.url` 留空即可，换域名不会导致 CSS / 链接失效
 - **安全防护**：PDO 预处理防 SQL 注入、CSRF Token、XSS 转义、登录失败限速防暴力破解、同 IP 注册频率限制（默认 1 小时 3 个，防批量注册）、Session 安全加固
-- **目录保护**：`.htaccess` 禁止访问 `app/`、`storage/`、`database/` 等敏感目录，`uploads/` 禁止执行 PHP
+- **目录保护**：`.htaccess` 禁止访问 `app/`、`storage/`、`database/` 等敏感目录，`uploads/` 禁止执行 PHP；Nginx 环境需按 [DEPLOY.md](DEPLOY.md) 配置等效规则
 - **易于扩展**：清晰的目录结构 + 详细文档，新增页面 / 模型 / 数据表都有章可循
 
 ## 🚀 快速开始
@@ -34,30 +34,32 @@
 
 ### 安装步骤
 
-1. 将整个项目目录上传到服务器 Web 根目录（如 `public_html` 或 `www`）
+1. 从 GitHub Release 下载发布包 ZIP，解压到服务器 Web 根目录（如 `public_html` 或 `www`）；不要把源码仓库的 `docs/`、`tools/`、`tests/` 上传到生产环境
 2. 确保以下目录可写（权限 755 或 775）：
    - `app/config/`（安装向导要写入 `config.php`）
    - `uploads/`（头像上传）
    - `storage/logs/`（日志）
 3. 浏览器访问 `http://你的域名/install.php`
 4. 按向导填写站点信息、数据库连接、管理员账号，点击「开始安装」
-5. 安装成功后，**立即删除根目录下的 `install.php`**（安全起见）
+5. 安装成功后安装向导会自动锁定（返回 403）；仍建议删除根目录下的 `install.php`
 6. 访问首页即可开始使用
 
 ## 📁 文档导航
 
 | 文档 | 说明 |
 |---|---|
+| [RELEASE.md](RELEASE.md) | 构建、GitHub Release 与手动部署流程 |
 | [DEPLOY.md](DEPLOY.md) | 部署指南：上传、权限、Nginx 配置、常见问题 |
 | [STRUCTURE.md](STRUCTURE.md) | 目录结构与各文件职责说明 |
 | [EXTEND.md](EXTEND.md) | **扩展开发指南：如何新增页面、模型、数据表、后台菜单** |
 | [DOWNLOAD.md](DOWNLOAD.md) | 下载仓库、管理员后台和公共下载 API |
 | [DESIGN.md](DESIGN.md) | UI 设计规范（GitHub 风格） |
-| [../database/schema.sql](../database/schema.sql) | 数据库表结构 |
+| [../database/schema.sql](../database/schema.sql) | 数据库表结构源文件（构建时生成 `schema.php`） |
 
 ## 🔒 安全提醒
 
 - 生产环境请将 `app/config/config.php` 中 `app.debug` 设为 `false`
-- 启用 HTTPS 后，将 `security.session_cookie_secure` 改为 `true`
-- 安装完成后务必删除 `install.php`
+- 启用 HTTPS 后，将 `security.session_cookie_secure` 改为 `true`（HTTPS 请求下代码也会自动强制 Secure）
+- 安装完成后安装向导会自动锁定（返回 403）；仍建议删除 `install.php`
+- 发布包不包含原始 `database/schema.sql`，而使用构建时生成的 `database/schema.php`
 - `config.php` 含数据库密码，已在 `.gitignore` 中排除，切勿提交到公开仓库

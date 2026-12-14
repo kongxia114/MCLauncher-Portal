@@ -5,18 +5,18 @@ declare(strict_types=1);
  * 安装向导：首次访问时配置数据库 + 管理员账号。
  *
  * 流程：
- *   1. 若已存在 install.lock → 视为已安装，拒绝重复安装。
+ *   1. 若已存在 app/config/config.php 或 install.lock → 视为已安装，永久锁定本文件。
  *   2. 收集数据库信息与管理员账号。
- *   3. 测试连接 → 必要时创建库 → 生成 app/config/config.php → 建表 → 创建管理员。
+ *   3. 测试连接 → 必要时创建库 → 生成 app/config/config.php → 建表（优先 schema.php，源码环境回退 schema.sql）→ 创建管理员。
  *   4. 写入 install.lock，提示删除本文件。
  *
  * 幂等：建表用 IF NOT EXISTS；创建管理员前先查询是否存在。
  */
 
 // 最小启动：本文件不能走 bootstrap（bootstrap 的 config() 在未安装时会跳回这里造成循环）
-session_name('APPSESSID');
-session_set_cookie_params(['lifetime' => 0, 'path' => '/', 'httponly' => true, 'samesite' => 'Lax']);
-session_start();
+$requestIsHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+    || (($_SERVER['SERVER_PORT'] ?? '') == 443)
+    || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
 
 require __DIR__ . '/app/core/functions.php';   // 提供 e() / base_path() / logger() 等，但不调用 config()
 require __DIR__ . '/app/core/csrf.php';
@@ -33,17 +33,38 @@ $homeUrl   = $assetBase . '/index.php';
 const LOCK_FILE = __DIR__ . '/install.lock';
 const CONFIG_FILE = __DIR__ . '/app/config/config.php';
 const SCHEMA_FILE = __DIR__ . '/database/schema.sql';
+const SCHEMA_PHP_FILE = __DIR__ . '/database/schema.php';
 
-$isInstalled = is_file(CONFIG_FILE) && is_file(LOCK_FILE);
+/* 只要出现配置文件或锁文件，就视为已安装并永久锁定安装向导（与 Discuz! 的 install.lock 类似）。
+   不能通过任何 URL 参数绕过；重新安装必须手动删除这两个文件。 */
+$isInstalled = is_file(CONFIG_FILE) || is_file(LOCK_FILE);
 $errors = [];
 $success = false;
 $step = $_GET['step'] ?? 'form';
 
-/* ---------- 已安装：直接进入首页 ---------- */
-if ($isInstalled && $step !== 'finished') {
-    header('Location: ' . $homeUrl);
+/* ---------- 已安装：安装向导永久锁定 ---------- */
+if ($isInstalled) {
+    http_response_code(403);
+    header('Content-Type: text/html; charset=UTF-8');
+    header('X-Content-Type-Options: nosniff');
+    header('Cache-Control: no-store');
+    echo '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>安装向导已锁定</title></head>'
+        . '<body><h1>站点已安装</h1>'
+        . '<p>安装向导已锁定。如需重新安装，请先在服务器上删除 <code>app/config/config.php</code> 和 <code>install.lock</code>。</p>'
+        . '<p><a href="' . e($homeUrl) . '">返回首页</a></p></body></html>';
     exit;
 }
+
+// 只有未安装时才需要 Session；锁定判断放在 Session 之前，避免会话异常影响 403 响应。
+session_name('APPSESSID');
+session_set_cookie_params([
+    'lifetime' => 0,
+    'path'     => '/',
+    'secure'   => $requestIsHttps,
+    'httponly' => true,
+    'samesite' => 'Lax',
+]);
+session_start();
 
 /* ---------- 处理表单提交 ---------- */
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -110,7 +131,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'register_max_per_ip'   => 3,   // 同 IP 在窗口期内的注册次数上限，0=关闭
                     'register_window_minutes' => 60, // 统计窗口（分钟）
                     'session_name'          => 'APPSESSID',
-                    'session_cookie_secure' => false,
+                    'session_cookie_secure' => $requestIsHttps,
+                    'trusted_proxies'       => [],
                 ],
                 'upload' => [
                     // 用占位符，稍后替换为 __DIR__ 表达式，保证站点迁移目录后仍有效
@@ -128,11 +150,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         if (!$errors) {
-            // 4. 建表（执行 schema.sql）
+            // 4. 建表。发布包中由构建脚本生成 database/schema.php；
+            //    源码仓库中没有 schema.php 时回退读取 database/schema.sql。
             try {
-                $schema = file_get_contents(SCHEMA_FILE);
-                if ($schema === false) {
-                    throw new \RuntimeException('无法读取 database/schema.sql');
+                if (is_file(SCHEMA_PHP_FILE)) {
+                    $schema = require SCHEMA_PHP_FILE;
+                } else {
+                    $schema = file_get_contents(SCHEMA_FILE);
+                }
+                if (!is_string($schema) || trim($schema) === '') {
+                    throw new \RuntimeException('无法读取数据库结构文件（database/schema.php 或 database/schema.sql）');
                 }
                 Database::execScript($schema); // 内部会读取刚写入的 config.php
             } catch (\Throwable $e) {
