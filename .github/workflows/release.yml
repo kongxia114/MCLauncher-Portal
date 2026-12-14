@@ -80,6 +80,9 @@ jobs:
 
       - name: Create or update GitHub Release
         env:
+          # This job has no checkout; gh needs the repository explicitly,
+          # otherwise it fails with "fatal: not a git repository".
+          GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.build.outputs.tag }}
           VERSION: ${{ needs.build.outputs.version }}
