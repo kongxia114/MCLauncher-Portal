@@ -1,0 +1,8 @@
+# 禁止通过 Web 访问本目录（Apache 2.4+）
+<IfModule mod_authz_core.c>
+    Require all denied
+</IfModule>
+# 兼容 Apache 2.2
+<IfModule !mod_authz_core.c>
+    Deny from all
+</IfModule>

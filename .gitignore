@@ -1,0 +1,29 @@
+# 敏感配置（安装后生成，含数据库密码）
+app/config/config.php
+install.lock
+
+# 上传的用户文件
+uploads/*
+!uploads/.htaccess
+
+# 日志与缓存
+storage/logs/*
+!storage/logs/.gitkeep
+
+# 系统
+.DS_Store
+Thumbs.db
+*.log
+
+# 部署产物 / 开发者交接文档（不公开）
+HANDOVER.md
+MCLauncherUpdated.zip
+*.zip
+Modern Gradient.md
+
+# 本地测试残留
+__pycache__/
+*.pyc
+api_dump/
+tools/api_dump/
+

@@ -1,0 +1,22 @@
+# 根目录 .htaccess
+Options -Indexes
+DirectoryIndex index.php
+
+# 禁止访问敏感目录（与各子目录 .htaccess 形成双重防护）
+RedirectMatch 403 ^/app/
+RedirectMatch 403 ^/storage/
+RedirectMatch 403 ^/database/
+RedirectMatch 403 ^/docs/
+RedirectMatch 403 ^/partials/
+
+# 禁止访问安装锁与隐藏文件
+RedirectMatch 403 ^/install\.lock$
+RedirectMatch 403 /\.
+
+# 开发交接文档不上线（如误上传，禁止公开访问）
+RedirectMatch 403 ^/HANDOVER\.md$
+
+# 开启 gzip（若服务器支持）
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE text/html text/css application/javascript application/json
+</IfModule>

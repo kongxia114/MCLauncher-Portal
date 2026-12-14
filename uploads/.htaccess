@@ -1,0 +1,15 @@
+# 上传目录：禁止执行任何 PHP 脚本，防止上传木马
+php_flag engine off
+RemoveHandler .php .phtml .php3 .phar
+RemoveType .php .phtml .php3 .phar
+
+<IfModule mod_authz_core.c>
+    <FilesMatch "\.(php|phtml|php3|phar)$">
+        Require all denied
+    </FilesMatch>
+</IfModule>
+<IfModule !mod_authz_core.c>
+    <FilesMatch "\.(php|phtml|php3|phar)$">
+        Deny from all
+    </FilesMatch>
+</IfModule>

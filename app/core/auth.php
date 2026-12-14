@@ -1,0 +1,271 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Core;
+
+use App\Models\User;
+use PDO;
+
+/**
+ * 认证与授权：注册 / 登录 / 登出 / 当前用户 / 权限校验 / 登录限速。
+ */
+class Auth
+{
+    /** 尝试登录（含暴力破解防护）。成功写入 session 并返回 true。 */
+    public static function attempt(string $username, string $password): bool
+    {
+        $ip = self::clientIp();
+        if (self::isLocked($username, $ip)) {
+            return false;
+        }
+        $pdo = Database::connection();
+        $stmt = $pdo->prepare('SELECT * FROM users WHERE username = ? OR email = ? LIMIT 1');
+        $stmt->execute([$username, $username]);
+        $user = $stmt->fetch();
+
+        if (!$user || !password_verify($password, $user['password'])) {
+            self::recordFailedAttempt($username, $ip);
+            return false;
+        }
+        if ((int) $user['status'] !== 1) {
+            // 账号被禁用，同样计一次失败以避免枚举
+            self::recordFailedAttempt($username, $ip);
+            return false;
+        }
+        self::clearAttempts($username, $ip);
+        self::login($user);
+        return true;
+    }
+
+    /** 写入登录态。 */
+    public static function login(array $user): void
+    {
+        session_regenerate_id(true);
+        $_SESSION['user_id'] = (int) $user['id'];
+        $_SESSION['user_role'] = $user['role'];
+    }
+
+    /** 注册普通用户，返回新用户 ID。 */
+    public static function register(array $data): int
+    {
+        $pdo = Database::connection();
+        $password = password_hash(
+            $data['password'],
+            PASSWORD_BCRYPT,
+            ['cost' => (int) config('security.password_cost', 12)]
+        );
+        $nickname = $data['nickname'] ?? $data['username'];
+        $stmt = $pdo->prepare(
+            'INSERT INTO users (username, email, password, nickname, role, status, created_at)
+             VALUES (?, ?, ?, ?, "user", 1, NOW())'
+        );
+        $stmt->execute([$data['username'], $data['email'], $password, $nickname]);
+        return (int) $pdo->lastInsertId();
+    }
+
+    public static function logout(): void
+    {
+        $_SESSION = [];
+        if (ini_get('session.use_cookies')) {
+            $params = session_get_cookie_params();
+            setcookie(session_name(), '', time() - 42000, $params['path'], $params['domain'], $params['secure'], $params['httponly']);
+        }
+        session_destroy();
+    }
+
+    public static function check(): bool
+    {
+        if (empty($_SESSION['user_id'])) {
+            return false;
+        }
+        // 每次校验账号状态，后台封禁后已登录会话也会立即失效。
+        $stmt = Database::connection()->prepare('SELECT status, role FROM users WHERE id = ? LIMIT 1');
+        $stmt->execute([(int) $_SESSION['user_id']]);
+        $row = $stmt->fetch();
+        if (!$row || (int) $row['status'] !== 1) {
+            self::logout();
+            return false;
+        }
+        $_SESSION['user_role'] = $row['role'];
+        return true;
+    }
+
+    public static function id(): ?int
+    {
+        return self::check() ? (int) $_SESSION['user_id'] : null;
+    }
+
+    /** 当前登录用户完整信息（缓存于当前请求）。 */
+    public static function user(): ?array
+    {
+        if (!self::check()) {
+            return null;
+        }
+        static $cached = null;
+        if ($cached !== null && (int) $cached['id'] === self::id()) {
+            return $cached;
+        }
+        $pdo = Database::connection();
+        User::ensureSchema();
+        $stmt = $pdo->prepare(
+            'SELECT id, username, email, nickname, bio, avatar, role, status, created_at
+             FROM users WHERE id = ? LIMIT 1'
+        );
+        $stmt->execute([self::id()]);
+        $cached = $stmt->fetch() ?: null;
+        return $cached;
+    }
+
+    public static function isAdmin(): bool
+    {
+        return self::check() && ($_SESSION['user_role'] ?? '') === 'admin';
+    }
+
+    /** 未登录则跳转登录页。 */
+    public static function requireLogin(): void
+    {
+        if (!self::check()) {
+            flash('error', '请先登录');
+            redirect(url('login.php'));
+        }
+    }
+
+    /** 非管理员则跳转。 */
+    public static function requireAdmin(): void
+    {
+        self::requireLogin();
+        if (!self::isAdmin()) {
+            flash('error', '权限不足');
+            redirect(url(''));
+        }
+    }
+
+    /* ---------------- 登录限速（防暴力破解） ---------------- */
+
+    public static function isLocked(string $username, string $ip): bool
+    {
+        $pdo = Database::connection();
+        $stmt = $pdo->prepare(
+            'SELECT attempts, locked_until FROM login_attempts
+             WHERE username = ? AND ip = ? LIMIT 1'
+        );
+        $stmt->execute([$username, $ip]);
+        $row = $stmt->fetch();
+        if (!$row) {
+            return false;
+        }
+        if (!empty($row['locked_until']) && strtotime($row['locked_until']) > time()) {
+            return true;
+        }
+        return false;
+    }
+
+    public static function recordFailedAttempt(string $username, string $ip): void
+    {
+        $max = (int) config('security.login_max_attempts', 5);
+        $lockout = (int) config('security.login_lockout_seconds', 900);
+        $pdo = Database::connection();
+        $stmt = $pdo->prepare('SELECT id, attempts FROM login_attempts WHERE username = ? AND ip = ? LIMIT 1');
+        $stmt->execute([$username, $ip]);
+        $row = $stmt->fetch();
+        if ($row) {
+            $attempts = (int) $row['attempts'] + 1;
+            $lockedUntil = $attempts >= $max ? date('Y-m-d H:i:s', time() + $lockout) : null;
+            $pdo->prepare('UPDATE login_attempts SET attempts = ?, locked_until = ?, updated_at = NOW() WHERE id = ?')
+                ->execute([$attempts, $lockedUntil, $row['id']]);
+        } else {
+            $attempts = 1;
+            $lockedUntil = $attempts >= $max ? date('Y-m-d H:i:s', time() + $lockout) : null;
+            $pdo->prepare(
+                'INSERT INTO login_attempts (username, ip, attempts, locked_until, updated_at)
+                 VALUES (?, ?, ?, ?, NOW())'
+            )->execute([$username, $ip, $attempts, $lockedUntil]);
+        }
+    }
+
+    public static function clearAttempts(string $username, string $ip): void
+    {
+        $pdo = Database::connection();
+        $pdo->prepare('DELETE FROM login_attempts WHERE username = ? AND ip = ?')->execute([$username, $ip]);
+    }
+
+    public static function clientIp(): string
+    {
+        return $_SERVER['HTTP_X_FORWARDED_FOR'] ?? $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
+    }
+
+    /* ---------------- 注册频率限制（防同 IP 批量注册） ---------------- */
+
+    /**
+     * 限流用的客户端 IP。
+     * 只取 REMOTE_ADDR（TCP 对端地址），不信任可伪造的 X-Forwarded-For，
+     * 否则攻击者每次换一个 XFF 头就能绕过注册限制。
+     */
+    private static function limitIp(): string
+    {
+        return (string) ($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0');
+    }
+
+    /**
+     * 当前 IP 是否已达注册上限。
+     * 窗口与上限由 config('security.register_max_per_ip' / 'register_window_minutes') 控制，
+     * 把上限设为 0 或负数即可关闭该限制。
+     */
+    public static function registrationRateLimited(): bool
+    {
+        $max = (int) config('security.register_max_per_ip', 3);
+        if ($max <= 0) {
+            return false;
+        }
+        $window = max(1, (int) config('security.register_window_minutes', 60)) * 60;
+        try {
+            self::ensureRegisterLogTable();
+            $stmt = Database::connection()->prepare(
+                'SELECT COUNT(*) FROM register_log WHERE ip = ? AND created_at > ?'
+            );
+            $stmt->execute([self::limitIp(), date('Y-m-d H:i:s', time() - $window)]);
+            return (int) $stmt->fetchColumn() >= $max;
+        } catch (\Throwable $e) {
+            // 限流组件异常时不影响正常注册，仅记录日志
+            logger('error', '注册频率检查失败', ['error' => $e->getMessage()]);
+            return false;
+        }
+    }
+
+    /** 注册成功后记录一次 IP，供后续频率判断。 */
+    public static function recordRegistration(string $username): void
+    {
+        try {
+            self::ensureRegisterLogTable();
+            $stmt = Database::connection()->prepare(
+                'INSERT INTO register_log (ip, username, created_at) VALUES (?, ?, NOW())'
+            );
+            $stmt->execute([self::limitIp(), $username]);
+        } catch (\Throwable $e) {
+            logger('error', '记录注册 IP 失败', ['error' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * 懒建表：已部署的站点在覆盖代码后无需手动执行 SQL，
+     * 首次走到注册流程时自动创建 register_log（IF NOT EXISTS，幂等）。
+     */
+    private static function ensureRegisterLogTable(): void
+    {
+        static $done = false;
+        if ($done) {
+            return;
+        }
+        Database::connection()->exec(
+            "CREATE TABLE IF NOT EXISTS `register_log` (
+                `id`         INT UNSIGNED NOT NULL AUTO_INCREMENT,
+                `ip`         VARCHAR(45)  NOT NULL,
+                `username`   VARCHAR(50)  NOT NULL DEFAULT '',
+                `created_at` DATETIME     NOT NULL,
+                PRIMARY KEY (`id`),
+                KEY `idx_register_ip_time` (`ip`, `created_at`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+        );
+        $done = true;
+    }
+}
