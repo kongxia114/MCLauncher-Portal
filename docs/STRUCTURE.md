@@ -6,7 +6,8 @@
 ├── login.php              # 登录页
 ├── register.php           # 注册页
 ├── logout.php             # 登出（无视图）
-├── profile.php            # 个人资料页（需登录，本人编辑）
+├── profile.php            # 个人资料页（需登录，本人编辑；已注销账号只读展示）
+├── account.php            # 账号注销与恢复申请（30 天内可提交，管理员审核）
 ├── user.php               # 公开个人主页（user.php?uid=1，展示账号信息、作品预览）
 ├── works.php              # 公开作品页（works.php?uid=1，展示该用户已发布作品）
 ├── avatar.php             # 默认头像端点（按 uid 生成 GitHub 风格 identicon SVG）
@@ -21,8 +22,8 @@
 │   ├── index.php          #   概览仪表盘
 │   ├── basic.php          #   基本功能：注册模式、邀请码
 │   ├── security.php       #   安全设置：验证码、站点 API Key、同步密钥
-│   ├── users.php          #   用户列表
-│   ├── user_edit.php      #   编辑账号（角色、状态、密码）
+│   ├── users.php          #   用户列表（含恢复申请筛选）
+│   ├── user_edit.php      #   统一账号编辑（资料/角色、临时/永久封禁、撤销创作者、恢复审核、密码、删除）
 │   ├── creator_applications.php # 创作者申请审核
 │   ├── creator_api_keys.php     # 创作者 API Key 审核签发与吊销
 │   ├── programs.php       #   程序 / 作品管理（创作者只能操作自己的作品）

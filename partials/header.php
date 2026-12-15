@@ -6,6 +6,7 @@ if (!isset($pageTitle)) {
 $currentUser = \App\Core\Auth::user();
 $displayName = $currentUser['nickname'] ?? $currentUser['username'] ?? '';
 $selfUrl     = $currentUser ? url('user.php?uid=' . (int) $currentUser['id']) : url('');
+$isReadOnly  = $currentUser ? \App\Core\Auth::isReadOnly() : false;
 ?>
 <!DOCTYPE html>
 <html lang="zh-CN">
@@ -43,6 +44,9 @@ $selfUrl     = $currentUser ? url('user.php?uid=' . (int) $currentUser['id']) : 
                     <summary class="user-menu-trigger">
                         <img class="avatar avatar-sm" src="<?= e(user_avatar_url($currentUser)) ?>" alt="<?= e($displayName) ?>">
                         <span class="user-menu-name"><?= e($displayName) ?></span>
+                        <?php if ($isReadOnly): ?>
+                            <span class="badge badge-muted" style="font-size:10px;padding:1px 6px;">只读</span>
+                        <?php endif; ?>
                         <span class="caret" aria-hidden="true"></span>
                     </summary>
                     <div class="user-dropdown">
@@ -52,7 +56,10 @@ $selfUrl     = $currentUser ? url('user.php?uid=' . (int) $currentUser['id']) : 
                         </div>
                         <a href="<?= e($selfUrl) ?>">我的主页</a>
                         <a href="<?= e(url('profile.php')) ?>">账号设置</a>
-                        <?php if (\App\Core\Auth::isAdmin()): ?>
+                        <a href="<?= e(url('account.php')) ?>"><?= $isReadOnly ? '恢复申请' : '账号注销' ?></a>
+                        <?php if ($isReadOnly): ?>
+                            <div class="dropdown-note">当前为只读模式</div>
+                        <?php elseif (\App\Core\Auth::isAdmin()): ?>
                             <a href="<?= e(url('admin.php')) ?>">管理后台</a>
                         <?php elseif (\App\Core\Auth::isCreator()): ?>
                             <a href="<?= e(url('creator.php')) ?>">创作中心</a>

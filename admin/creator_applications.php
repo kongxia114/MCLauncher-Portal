@@ -45,6 +45,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             flash('error', '未知操作');
         }
+    } catch (\RuntimeException $e) {
+        flash('error', $e->getMessage());
     } catch (\Throwable $e) {
         logger('error', '处理创作者申请失败', ['error' => $e->getMessage()]);
         flash('error', '处理申请失败，请稍后重试');

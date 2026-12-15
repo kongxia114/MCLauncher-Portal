@@ -2,52 +2,25 @@
 require __DIR__ . '/../app/core/bootstrap.php';
 
 use App\Core\Auth;
-use App\Core\Csrf;
-use App\Core\Database;
 use App\Models\User;
 
 Auth::requireAdmin();
 $myId = Auth::id();
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    Csrf::guard();
-    $action = $_POST['action'] ?? '';
-    $id = (int) ($_POST['id'] ?? 0);
-
-    if ($id === $myId) {
-        flash('error', '不能对自己执行该操作');
-        redirect(url('admin/users.php'));
-    }
-
-    if ($action === 'toggle') {
-        $target = User::find($id);
-        if ($target && $target['role'] === 'admin' && (int) $target['status'] === 1
-            && User::countActiveAdmins($id) < 1) {
-            flash('error', '不能封禁最后一个可用管理员');
-            redirect(url('admin/users.php'));
-        }
-        User::toggleStatus($id);
-        flash('success', '用户状态已更新');
-    } elseif ($action === 'delete') {
-        // 不允许删除最后一个管理员
-        $user = User::find($id);
-        if ($user && $user['role'] === 'admin') {
-            $count = (int) Database::connection()->query("SELECT COUNT(*) FROM users WHERE role = 'admin'")->fetchColumn();
-            if ($count <= 1) {
-                flash('error', '不能删除唯一的管理员账号');
-                redirect(url('admin/users.php'));
-            }
-        }
-        User::delete($id);
-        flash('success', '用户已删除');
-    }
-    redirect(url('admin/users.php'));
-}
-
 $page = max(1, (int) ($_GET['page'] ?? 1));
 $perPage = 20;
-[$users, $total] = User::paginate($page, $perPage);
+$filter = (string) ($_GET['filter'] ?? '');
+if ($filter !== 'recovery') {
+    $filter = '';
+}
+$pendingRecoveries = User::countPendingRecoveries();
+if ($filter === 'recovery') {
+    [$users, $total] = User::paginatePendingRecoveries($page, $perPage);
+} else {
+    [$users, $total] = User::paginate($page, $perPage);
+}
 $totalPages = max(1, (int) ceil($total / $perPage));
+$pageBase = 'admin/users.php?' . ($filter === 'recovery' ? 'filter=recovery&' : '');
 
 $adminActive = 'users';
 $pageTitle = '用户管理';
@@ -58,6 +31,13 @@ require __DIR__ . '/../partials/admin_nav.php';
 <div class="admin-head">
     <h1 class="page-title">用户管理</h1>
     <a href="<?= e(url('admin/index.php')) ?>" class="btn btn-ghost btn-sm">← 返回概览</a>
+</div>
+
+<div class="admin-actions" style="margin-bottom:16px;">
+    <a href="<?= e(url('admin/users.php')) ?>" class="btn <?= $filter === '' ? 'btn-primary' : 'btn-ghost' ?> btn-sm">全部用户</a>
+    <a href="<?= e(url('admin/users.php?filter=recovery')) ?>" class="btn <?= $filter === 'recovery' ? 'btn-primary' : 'btn-ghost' ?> btn-sm">
+        恢复申请（<?= $pendingRecoveries ?>）
+    </a>
 </div>
 
 <div class="card" style="overflow-x:auto;">
@@ -76,9 +56,30 @@ require __DIR__ . '/../partials/admin_nav.php';
         </thead>
         <tbody>
             <?php if (!$users): ?>
-                <tr><td colspan="8" style="text-align:center;padding:40px;opacity:.6;">暂无用户</td></tr>
+                <tr>
+                    <td colspan="8" style="text-align:center;padding:40px;opacity:.6;">
+                        <?= $filter === 'recovery' ? '暂无待审核的恢复申请' : '暂无用户' ?>
+                    </td>
+                </tr>
             <?php endif; ?>
             <?php foreach ($users as $u): ?>
+                <?php
+                $isCancelled = !empty($u['cancelled_at']);
+                $isBanned = (int) $u['status'] !== 1;
+                $isPendingRecovery = $isCancelled
+                    && !empty($u['recovery_requested_at'])
+                    && empty($u['recovery_reviewed_at']);
+                $statusTitle = '';
+                if ($isBanned) {
+                    $statusTitle = '已封禁';
+                    if (!empty($u['ban_until'])) {
+                        $statusTitle .= '，解封时间：' . $u['ban_until'];
+                    }
+                    if (!empty($u['ban_reason'])) {
+                        $statusTitle .= '，原因：' . $u['ban_reason'];
+                    }
+                }
+                ?>
                 <tr>
                     <td><?= (int) $u['id'] ?></td>
                     <td><a href="<?= e(url('admin/user_edit.php?uid=' . (int) $u['id'])) ?>"><?= e($u['username']) ?></a></td>
@@ -90,29 +91,22 @@ require __DIR__ . '/../partials/admin_nav.php';
                         </span>
                     </td>
                     <td>
-                        <span class="badge <?= (int) $u['status'] === 1 ? 'badge-success' : 'badge-muted' ?>">
-                            <?= (int) $u['status'] === 1 ? '启用' : '禁用' ?>
-                        </span>
+                        <?php if ($isCancelled): ?>
+                            <span class="badge badge-muted">已注销</span>
+                            <?php if ($isPendingRecovery): ?>
+                                <span class="badge badge-amber">恢复待审</span>
+                            <?php endif; ?>
+                        <?php elseif (!$isBanned): ?>
+                            <span class="badge badge-success">启用</span>
+                        <?php endif; ?>
+                        <?php if ($isBanned): ?>
+                            <span class="badge badge-danger" title="<?= e($statusTitle) ?>">封禁中</span>
+                        <?php endif; ?>
                     </td>
                     <td><?= e($u['created_at']) ?></td>
                     <td>
                         <a href="<?= e(url('admin/user_edit.php?uid=' . (int) $u['id'])) ?>" class="btn btn-ghost btn-xs">编辑</a>
-                        <?php if ((int) $u['id'] !== $myId): ?>
-                            <form method="post" action="users.php" style="display:inline;">
-                                <?= csrf_field() ?>
-                                <input type="hidden" name="action" value="toggle">
-                                <input type="hidden" name="id" value="<?= (int) $u['id'] ?>">
-                                <button type="submit" class="btn btn-ghost btn-xs">
-                                    <?= (int) $u['status'] === 1 ? '禁用' : '启用' ?>
-                                </button>
-                            </form>
-                            <form method="post" action="users.php" style="display:inline;" onsubmit="return confirm('确认删除该用户？此操作不可恢复。');">
-                                <?= csrf_field() ?>
-                                <input type="hidden" name="action" value="delete">
-                                <input type="hidden" name="id" value="<?= (int) $u['id'] ?>">
-                                <button type="submit" class="btn btn-danger btn-xs">删除</button>
-                            </form>
-                        <?php else: ?>
+                        <?php if ((int) $u['id'] === $myId): ?>
                             <span style="opacity:.5;">（当前账号）</span>
                         <?php endif; ?>
                     </td>
@@ -125,7 +119,7 @@ require __DIR__ . '/../partials/admin_nav.php';
 <?php if ($totalPages > 1): ?>
     <div class="pagination">
         <?php for ($i = 1; $i <= $totalPages; $i++): ?>
-            <a href="?page=<?= $i ?>" class="page-link <?= $i === $page ? 'active' : '' ?>"><?= $i ?></a>
+            <a href="<?= e(url($pageBase . 'page=' . $i)) ?>" class="page-link <?= $i === $page ? 'active' : '' ?>"><?= $i ?></a>
         <?php endfor; ?>
     </div>
 <?php endif; ?>

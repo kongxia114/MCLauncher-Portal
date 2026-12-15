@@ -11,12 +11,14 @@
 ## 功能
 
 - 账号系统：注册 / 登录 / 登出、邀请码、注册开关、登录失败限速
+- 时间封禁：管理员可设置临时封禁到期时间和原因，或永久封禁；临时封禁到期自动解除，封禁账号输入正确密码登录时会看到原因和解封时间
+- 账号注销与只读模式：用户可注销账号，UID、主页和作品保留；注销后仍可只读登录，30 天内可提交恢复申请，管理员审核通过后恢复；超过 30 天不能恢复
 - 个人资料：昵称、邮箱、密码、头像、个人介绍；未上传头像时按用户 ID 生成固定模式的 GitHub 风格默认 identicon 头像
 - 角色系统：管理员 / 创作者 / 普通用户；角色隔离后台页面和作品管理权限
 - 创作者中心：普通用户提交申请 → 管理员审核 → 自动升级为创作者；创作者可管理自己的作品、版本和各平台下载项；作品表单支持填写 GitHub 仓库地址（也可把仓库地址直接粘贴到 URL 标识），自动提取 slug、关联仓库并同步 Release
 - 公开作品页：`works.php?uid=1` 展示用户已发布作品，个人主页同时提供作品预览和入口
 - 创作者 API Key：创作者可申请、管理员审核签发，一人一码；可在 `admin/creator_api_keys.php` 单独管理
-- 管理员后台：按「基本功能 / 内容管理 / 用户数据 / 安全设置」分组导航；用户管理、账号编辑、封禁/解封、角色调整、密码重置、创作者申请与 API Key 审核
+- 管理员后台：按「基本功能 / 内容管理 / 用户数据 / 安全设置」分组导航；用户列表 + 统一账号编辑页（资料与角色、临时/永久封禁、撤销创作者身份、注销恢复审核、重置密码、删除）、创作者申请与 API Key 审核
 - 程序目录：程序列表、版本列表、更新说明
 - 平台下载按钮：Windows x64 / Windows ARM64 / Linux x64 / Linux ARM64
 - 缺失平台自动置灰；管理员或作品创建者可在后台配置真实仓库和相对路径
@@ -61,15 +63,15 @@
 正式发布流程是“源码 → 构建 → 发布包 → 手动部署”：
 
 ```bash
-php tools/build.php --version 1.1.2
+php tools/build.php --version 1.2.0
 php tests/smoke.php
 ```
 
 构建产物在 `dist/`：
 
 - `dist/site/`：干净的站点目录
-- `dist/MCLauncher-Portal-1.1.2.zip`：可直接解压到站点根目录的发布包
-- `dist/MCLauncher-Portal-1.1.2.zip.sha256`：校验和
+- `dist/MCLauncher-Portal-1.2.0.zip`：可直接解压到站点根目录的发布包
+- `dist/MCLauncher-Portal-1.2.0.zip.sha256`：校验和
 - `dist/build-manifest.json`：文件清单
 
 发布包不包含 `app/config/config.php`、`install.lock`、用户上传文件、日志、`docs/`、`tools/`、`tests/`、原始 `database/schema.sql` 等内容；数据库结构会在构建时从 `database/schema.sql` 生成 `database/schema.php`。

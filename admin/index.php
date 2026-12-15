@@ -17,6 +17,7 @@ $totalMembers = User::countByRole('user');
 $totalWorks = Program::countAll();
 $totalRepositories = DownloadRepository::count();
 $pendingApplications = CreatorApplication::countPending();
+$pendingRecoveries = User::countPendingRecoveries();
 $pendingCreatorKeys = CreatorApiKey::countPending();
 $activeCreatorKeys = CreatorApiKey::countActive();
 $unusedInvites = InviteCode::countUnused();
@@ -79,10 +80,12 @@ require __DIR__ . '/../partials/admin_nav.php';
     <div class="card">
         <h2 class="card-title" style="margin-top:0;">用户数据</h2>
         <p class="text-muted" style="margin:0 0 6px;">注册用户：<?= $totalMembers ?> 人 · 创作者：<?= $totalCreators ?> 人</p>
-        <p class="text-muted" style="margin:0 0 16px;">待审核创作者申请：<strong><?= $pendingApplications ?></strong> 条</p>
+        <p class="text-muted" style="margin:0 0 6px;">待审核创作者申请：<strong><?= $pendingApplications ?></strong> 条</p>
+        <p class="text-muted" style="margin:0 0 16px;">待审核账号恢复申请：<strong><?= $pendingRecoveries ?></strong> 条</p>
         <div class="admin-actions">
             <a href="<?= e(url('admin/users.php')) ?>" class="btn btn-ghost btn-sm">用户列表</a>
             <a href="<?= e(url('admin/creator_applications.php')) ?>" class="btn btn-ghost btn-sm">创作者申请</a>
+            <a href="<?= e(url('admin/users.php?filter=recovery')) ?>" class="btn btn-ghost btn-sm">恢复申请</a>
         </div>
     </div>
 

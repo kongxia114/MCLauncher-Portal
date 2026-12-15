@@ -102,6 +102,9 @@ class CreatorApplication
                 $pdo->rollBack();
                 return false;
             }
+            if (!empty($user['cancelled_at'])) {
+                throw new \RuntimeException('该用户账号已注销，请先恢复账号后再审核创作者申请');
+            }
             if ($user['role'] === 'user') {
                 User::setRole($userId, 'creator');
             }

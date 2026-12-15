@@ -13,12 +13,22 @@ CREATE TABLE IF NOT EXISTS `users` (
     `avatar`     VARCHAR(255) DEFAULT NULL COMMENT '头像相对路径',
     `bio`        VARCHAR(500) DEFAULT NULL COMMENT '个人介绍',
     `role`       ENUM('admin','creator','user') NOT NULL DEFAULT 'user',
-    `status`     TINYINT(1)   NOT NULL DEFAULT 1 COMMENT '1=启用 0=禁用',
+    `status`     TINYINT(1)   NOT NULL DEFAULT 1 COMMENT '1=启用 0=禁用/封禁',
+    `ban_until`  DATETIME     DEFAULT NULL COMMENT '临时封禁到期时间，NULL 表示未封禁或永久封禁',
+    `ban_reason` VARCHAR(500) DEFAULT NULL COMMENT '封禁原因',
+    `cancelled_at` DATETIME   DEFAULT NULL COMMENT '账号注销时间；非空表示已注销、只读模式',
+    `recovery_requested_at` DATETIME DEFAULT NULL COMMENT '恢复申请提交时间',
+    `recovery_reason` VARCHAR(500) DEFAULT NULL COMMENT '恢复申请说明',
+    `recovery_reviewed_at` DATETIME DEFAULT NULL COMMENT '恢复申请审核时间',
+    `recovery_reviewed_by` INT UNSIGNED DEFAULT NULL COMMENT '恢复申请审核管理员',
+    `recovery_admin_note` VARCHAR(500) DEFAULT NULL COMMENT '恢复申请审核备注',
     `created_at` DATETIME     NOT NULL,
     `updated_at` DATETIME     DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_users_username` (`username`),
-    UNIQUE KEY `uk_users_email` (`email`)
+    UNIQUE KEY `uk_users_email` (`email`),
+    KEY `idx_users_cancelled_at` (`cancelled_at`),
+    KEY `idx_users_ban_until` (`ban_until`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 

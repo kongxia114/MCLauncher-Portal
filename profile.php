@@ -8,9 +8,14 @@ use App\Models\User;
 
 Auth::requireLogin();
 $currentUser = Auth::user();
+$isReadOnly = Auth::isReadOnly();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     Csrf::guard();
+    if (Auth::isReadOnly()) {
+        flash('info', '账号已注销，当前为只读模式，无法修改内容。');
+        redirect(url('account.php'));
+    }
     $action = $_POST['action'] ?? '';
 
     if ($action === 'profile') {
@@ -104,9 +109,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // 重新读取最新资料
 $currentUser = Auth::user();
+$isReadOnly = Auth::isReadOnly();
+$recoveryDeadline = User::recoveryDeadline($currentUser);
 $pageTitle = '个人资料';
 require __DIR__ . '/partials/header.php';
 ?>
+
+<?php if ($isReadOnly): ?>
+    <div class="alert alert-info">
+        账号已注销，当前为只读模式。
+        <?php if (!empty($currentUser['cancelled_at'])): ?>
+            注销时间：<?= e($currentUser['cancelled_at']) ?>；
+            恢复申请截止：<?= e($recoveryDeadline ? $recoveryDeadline->format('Y-m-d H:i') : '—') ?>。
+        <?php endif; ?>
+        <?php if (User::recoveryWindowOpen($currentUser)): ?>
+            <a href="<?= e(url('account.php')) ?>">前往申请恢复 →</a>
+        <?php else: ?>
+            已超过 30 天，无法恢复。
+        <?php endif; ?>
+    </div>
+<?php endif; ?>
 
 <div class="profile-layout">
     <div class="card profile-side">
@@ -117,7 +139,9 @@ require __DIR__ . '/partials/header.php';
         <p class="profile-meta">@<?= e($currentUser['username']) ?></p>
         <p class="profile-meta">角色：<?= e(role_label($currentUser['role'])) ?></p>
 
-        <?php if ($currentUser['role'] === 'admin'): ?>
+        <?php if ($isReadOnly): ?>
+            <a href="<?= e(url('account.php')) ?>" class="btn btn-primary btn-block" style="margin-top:14px;">恢复申请 / 注销状态</a>
+        <?php elseif ($currentUser['role'] === 'admin'): ?>
             <a href="<?= e(url('admin.php')) ?>" class="btn btn-ghost btn-block" style="margin-top:14px;">进入管理后台</a>
         <?php elseif ($currentUser['role'] === 'creator'): ?>
             <a href="<?= e(url('creator.php')) ?>" class="btn btn-ghost btn-block" style="margin-top:14px;">进入创作中心</a>
@@ -125,61 +149,101 @@ require __DIR__ . '/partials/header.php';
             <a href="<?= e(url('creator.php')) ?>" class="btn btn-ghost btn-block" style="margin-top:14px;">申请成为创作者</a>
         <?php endif; ?>
         <a href="<?= e(url('works.php?uid=' . (int) $currentUser['id'])) ?>" class="btn btn-ghost btn-block" style="margin-top:8px;">查看我的作品页</a>
+        <?php if (!$isReadOnly): ?>
+            <a href="<?= e(url('account.php')) ?>" class="btn btn-ghost btn-block" style="margin-top:8px;">账号注销</a>
+        <?php endif; ?>
 
-        <form method="post" action="profile.php" class="form" enctype="multipart/form-data" style="margin-top:20px;">
-            <?= csrf_field() ?>
-            <input type="hidden" name="action" value="avatar">
-            <label class="form-label">更换头像</label>
-            <input class="input" type="file" name="avatar" accept="image/*">
-            <button type="submit" class="btn btn-ghost btn-block" style="margin-top:10px;">上传头像</button>
-        </form>
+        <?php if (!$isReadOnly): ?>
+            <form method="post" action="profile.php" class="form" enctype="multipart/form-data" style="margin-top:20px;">
+                <?= csrf_field() ?>
+                <input type="hidden" name="action" value="avatar">
+                <label class="form-label">更换头像</label>
+                <input class="input" type="file" name="avatar" accept="image/*">
+                <button type="submit" class="btn btn-ghost btn-block" style="margin-top:10px;">上传头像</button>
+            </form>
+        <?php endif; ?>
     </div>
 
     <div class="profile-main">
-        <div class="card" style="margin-bottom:24px;">
-            <h2 class="card-title">基本资料</h2>
-            <form method="post" action="profile.php" class="form">
-                <?= csrf_field() ?>
-                <input type="hidden" name="action" value="profile">
-                <div class="form-row">
-                    <label class="form-label">昵称</label>
-                    <input class="input" type="text" name="nickname" value="<?= e($currentUser['nickname'] ?? '') ?>" required>
-                </div>
-                <div class="form-row">
-                    <label class="form-label">邮箱</label>
-                    <input class="input" type="email" name="email" value="<?= e($currentUser['email'] ?? '') ?>" required>
-                </div>
-                <div class="form-row">
-                    <label class="form-label">个人介绍</label>
-                    <textarea class="input" name="bio" rows="4" maxlength="500" placeholder="介绍一下自己（最多 500 字）"><?= e($currentUser['bio'] ?? '') ?></textarea>
-                    <p class="form-hint">最多 500 个字符，会显示在公开个人主页。</p>
-                </div>
-                <button type="submit" class="btn btn-primary">保存资料</button>
-            </form>
-        </div>
+        <?php if ($isReadOnly): ?>
+            <div class="card" style="margin-bottom:24px;">
+                <h2 class="card-title">只读资料</h2>
+                <p class="text-muted" style="margin-top:0;">账号已注销，以下资料仅可查看，不能修改、改密码或上传头像。</p>
+                <dl class="meta-list">
+                    <div class="meta-row">
+                        <dt>昵称</dt>
+                        <dd><?= e($currentUser['nickname'] ?? '—') ?></dd>
+                    </div>
+                    <div class="meta-row">
+                        <dt>邮箱</dt>
+                        <dd><?= e($currentUser['email'] ?? '—') ?></dd>
+                    </div>
+                    <div class="meta-row">
+                        <dt>个人介绍</dt>
+                        <dd style="white-space:pre-wrap;"><?= e($currentUser['bio'] ?: '（未填写）') ?></dd>
+                    </div>
+                    <div class="meta-row">
+                        <dt>注销时间</dt>
+                        <dd><?= e($currentUser['cancelled_at'] ?? '—') ?></dd>
+                    </div>
+                    <div class="meta-row">
+                        <dt>恢复申请截止</dt>
+                        <dd><?= e($recoveryDeadline ? $recoveryDeadline->format('Y-m-d H:i') : '—') ?></dd>
+                    </div>
+                </dl>
+                <a href="<?= e(url('account.php')) ?>" class="btn btn-primary" style="margin-top:12px;">查看账号注销 / 恢复</a>
+            </div>
+            <div class="card">
+                <h2 class="card-title" style="margin-top:0;">公开主页</h2>
+                <p class="text-muted" style="margin:0 0 10px;">UID、个人主页和已发布作品继续保持可见。</p>
+                <a href="<?= e(url('user.php?uid=' . (int) $currentUser['id'])) ?>" class="btn btn-ghost">查看我的公开主页</a>
+            </div>
+        <?php else: ?>
+            <div class="card" style="margin-bottom:24px;">
+                <h2 class="card-title">基本资料</h2>
+                <form method="post" action="profile.php" class="form">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="action" value="profile">
+                    <div class="form-row">
+                        <label class="form-label">昵称</label>
+                        <input class="input" type="text" name="nickname" value="<?= e($currentUser['nickname'] ?? '') ?>" required>
+                    </div>
+                    <div class="form-row">
+                        <label class="form-label">邮箱</label>
+                        <input class="input" type="email" name="email" value="<?= e($currentUser['email'] ?? '') ?>" required>
+                    </div>
+                    <div class="form-row">
+                        <label class="form-label">个人介绍</label>
+                        <textarea class="input" name="bio" rows="4" maxlength="500" placeholder="介绍一下自己（最多 500 字）"><?= e($currentUser['bio'] ?? '') ?></textarea>
+                        <p class="form-hint">最多 500 个字符，会显示在公开个人主页。</p>
+                    </div>
+                    <button type="submit" class="btn btn-primary">保存资料</button>
+                </form>
+            </div>
 
-        <div class="card">
-            <h2 class="card-title">修改密码</h2>
-            <form method="post" action="profile.php" class="form">
-                <?= csrf_field() ?>
-                <input type="hidden" name="action" value="password">
-                <div class="form-row">
-                    <label class="form-label">当前密码</label>
-                    <input class="input" type="password" name="current_password" required>
-                </div>
-                <div class="form-grid">
+            <div class="card">
+                <h2 class="card-title">修改密码</h2>
+                <form method="post" action="profile.php" class="form">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="action" value="password">
                     <div class="form-row">
-                        <label class="form-label">新密码</label>
-                        <input class="input" type="password" name="new_password" required>
+                        <label class="form-label">当前密码</label>
+                        <input class="input" type="password" name="current_password" required>
                     </div>
-                    <div class="form-row">
-                        <label class="form-label">确认新密码</label>
-                        <input class="input" type="password" name="new_password_confirm" required>
+                    <div class="form-grid">
+                        <div class="form-row">
+                            <label class="form-label">新密码</label>
+                            <input class="input" type="password" name="new_password" required>
+                        </div>
+                        <div class="form-row">
+                            <label class="form-label">确认新密码</label>
+                            <input class="input" type="password" name="new_password_confirm" required>
+                        </div>
                     </div>
-                </div>
-                <button type="submit" class="btn btn-primary">修改密码</button>
-            </form>
-        </div>
+                    <button type="submit" class="btn btn-primary">修改密码</button>
+                </form>
+            </div>
+        <?php endif; ?>
     </div>
 </div>
 

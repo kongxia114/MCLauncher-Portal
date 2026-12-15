@@ -212,7 +212,7 @@ try {
     check(!isset($files['database/schema.sql']), '发布包不包含原始 database/schema.sql');
     check(!isset($files['app/config/config.php']), '发布包不包含 app/config/config.php');
     check(!isset($files['install.lock']), '发布包不包含 install.lock');
-    foreach (['avatar.php', 'creator.php', 'creator_api_key.php', 'works.php', 'admin/basic.php', 'admin/security.php', 'admin/creator_applications.php', 'admin/creator_api_keys.php'] as $newFile) {
+    foreach (['account.php', 'avatar.php', 'creator.php', 'creator_api_key.php', 'works.php', 'admin/basic.php', 'admin/security.php', 'admin/creator_applications.php', 'admin/creator_api_keys.php'] as $newFile) {
         check(isset($files[$newFile]), '发布包包含新增页面：' . $newFile);
     }
 
@@ -265,6 +265,9 @@ try {
         $source = file_get_contents($schemaSqlFile);
         check(is_string($generated) && $generated === $source, 'schema.php 内容与原始 schema.sql 一致');
         check(is_string($generated) && strpos($generated, 'creator_applications') !== false && strpos($generated, 'creator_api_keys') !== false, 'schema.php 包含创作者申请和 API Key 表');
+        check(is_string($generated) && strpos($generated, 'cancelled_at') !== false
+              && strpos($generated, 'recovery_requested_at') !== false && strpos($generated, 'ban_until') !== false,
+              'schema.php 包含封禁、注销与恢复申请字段');
     } else {
         check(false, 'schema.php 或源 schema.sql 缺失');
     }
@@ -439,6 +442,8 @@ try {
     check($response['status'] === 302 && stripos(implode("\n", $response['headers']), 'login.php') !== false, '未登录访问 creator.php 跳转登录');
     $response = httpRequest($base . '/creator_api_key.php');
     check($response['status'] === 302 && stripos(implode("\n", $response['headers']), 'login.php') !== false, '未登录访问 creator_api_key.php 跳转登录');
+    $response = httpRequest($base . '/account.php');
+    check($response['status'] === 302 && stripos(implode("\n", $response['headers']), 'login.php') !== false, '未登录访问 account.php 跳转登录');
     $response = httpRequest($base . '/admin/creator_applications.php');
     check($response['status'] === 302 && stripos(implode("\n", $response['headers']), 'login.php') !== false, '未登录访问创作者审核页跳转登录');
 } catch (Throwable $e) {

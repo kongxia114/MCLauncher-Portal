@@ -69,6 +69,7 @@ try {
     // 1) 根目录运行时文件
     $rootFiles = [
         '.htaccess',
+        'account.php',
         'admin.php',
         'avatar.php',
         'captcha.php',

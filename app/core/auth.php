@@ -11,13 +11,24 @@ use PDO;
  */
 class Auth
 {
+    /** 最近一次登录失败原因（仅用于在密码正确时展示封禁信息，避免账号枚举）。 */
+    private static $failureReason = null;
+
+    public static function failureReason(): ?string
+    {
+        return self::$failureReason !== null ? (string) self::$failureReason : null;
+    }
+
     /** 尝试登录（含暴力破解防护）。成功写入 session 并返回 true。 */
     public static function attempt(string $username, string $password): bool
     {
+        self::$failureReason = null;
         $ip = self::clientIp();
         if (self::isLocked($username, $ip)) {
+            self::$failureReason = '登录尝试次数过多，请稍后再试。';
             return false;
         }
+        User::ensureSchema();
         $pdo = Database::connection();
         $stmt = $pdo->prepare('SELECT * FROM users WHERE username = ? OR email = ? LIMIT 1');
         $stmt->execute([$username, $username]);
@@ -25,12 +36,22 @@ class Auth
 
         if (!$user || !password_verify($password, $user['password'])) {
             self::recordFailedAttempt($username, $ip);
+            self::$failureReason = '用户名或密码错误，多次失败将被临时锁定。';
             return false;
         }
         if ((int) $user['status'] !== 1) {
-            // 账号被禁用，同样计一次失败以避免枚举
-            self::recordFailedAttempt($username, $ip);
-            return false;
+            // 临时封禁到期后自动解除，允许重新登录。
+            $banUntil = !empty($user['ban_until']) ? strtotime((string) $user['ban_until']) : false;
+            if ($banUntil !== false && $banUntil <= time()) {
+                User::unban((int) $user['id']);
+                $user['status'] = 1;
+                $user['ban_until'] = null;
+                $user['ban_reason'] = null;
+            } else {
+                // 只有密码校验通过后才展示封禁原因，避免向陌生人泄露账号状态。
+                self::$failureReason = self::banFailureMessage($user);
+                return false;
+            }
         }
         self::clearAttempts($username, $ip);
         self::login($user);
@@ -43,6 +64,23 @@ class Auth
         session_regenerate_id(true);
         $_SESSION['user_id'] = (int) $user['id'];
         $_SESSION['user_role'] = $user['role'];
+        $_SESSION['account_readonly'] = !empty($user['cancelled_at']) ? 1 : 0;
+    }
+
+    /** 根据用户状态生成封禁登录提示。 */
+    private static function banFailureMessage(array $user): string
+    {
+        $reason = trim((string) ($user['ban_reason'] ?? ''));
+        $banUntil = !empty($user['ban_until']) ? strtotime((string) $user['ban_until']) : false;
+        $message = '账号已被封禁';
+        if ($banUntil !== false) {
+            $message .= '，解封时间：' . date('Y-m-d H:i', $banUntil);
+        }
+        if ($reason !== '') {
+            $message .= '。原因：' . $reason;
+        }
+        $message .= '。如有疑问请联系管理员。';
+        return $message;
     }
 
     /** 注册普通用户，返回新用户 ID。 */
@@ -78,8 +116,9 @@ class Auth
         if (empty($_SESSION['user_id'])) {
             return false;
         }
+        User::ensureSchema();
         // 每次校验账号状态，后台封禁后已登录会话也会立即失效。
-        $stmt = Database::connection()->prepare('SELECT status, role FROM users WHERE id = ? LIMIT 1');
+        $stmt = Database::connection()->prepare('SELECT status, role, cancelled_at FROM users WHERE id = ? LIMIT 1');
         $stmt->execute([(int) $_SESSION['user_id']]);
         $row = $stmt->fetch();
         if (!$row || (int) $row['status'] !== 1) {
@@ -87,6 +126,7 @@ class Auth
             return false;
         }
         $_SESSION['user_role'] = $row['role'];
+        $_SESSION['account_readonly'] = !empty($row['cancelled_at']) ? 1 : 0;
         return true;
     }
 
@@ -108,7 +148,10 @@ class Auth
         $pdo = Database::connection();
         User::ensureSchema();
         $stmt = $pdo->prepare(
-            'SELECT id, username, email, nickname, bio, avatar, role, status, created_at
+            'SELECT id, username, email, nickname, bio, avatar, role, status,
+                    ban_until, ban_reason, cancelled_at,
+                    recovery_requested_at, recovery_reason, recovery_reviewed_at,
+                    recovery_reviewed_by, recovery_admin_note, created_at
              FROM users WHERE id = ? LIMIT 1'
         );
         $stmt->execute([self::id()]);
@@ -118,12 +161,22 @@ class Auth
 
     public static function isAdmin(): bool
     {
-        return self::check() && ($_SESSION['user_role'] ?? '') === 'admin';
+        return self::check()
+            && empty($_SESSION['account_readonly'])
+            && ($_SESSION['user_role'] ?? '') === 'admin';
     }
 
     public static function isCreator(): bool
     {
-        return self::check() && ($_SESSION['user_role'] ?? '') === 'creator';
+        return self::check()
+            && empty($_SESSION['account_readonly'])
+            && ($_SESSION['user_role'] ?? '') === 'creator';
+    }
+
+    /** 账号已注销：仍然可以登录查看，但整站只读。 */
+    public static function isReadOnly(): bool
+    {
+        return self::check() && !empty($_SESSION['account_readonly']);
     }
 
     /** 未登录则跳转登录页。 */
@@ -135,10 +188,24 @@ class Auth
         }
     }
 
+    /** 只读账号（已注销）不能执行写操作。 */
+    public static function requireWritable(): void
+    {
+        self::requireLogin();
+        if (self::isReadOnly()) {
+            flash('info', '账号已注销，当前为只读模式，无法修改内容。');
+            redirect(url('account.php'));
+        }
+    }
+
     /** 非管理员则跳转。 */
     public static function requireAdmin(): void
     {
         self::requireLogin();
+        if (self::isReadOnly()) {
+            flash('info', '账号已注销，当前为只读模式，无法访问管理后台。');
+            redirect(url('account.php'));
+        }
         if (!self::isAdmin()) {
             flash('error', '权限不足');
             redirect(url(''));
@@ -149,6 +216,10 @@ class Auth
     public static function requireCreator(): void
     {
         self::requireLogin();
+        if (self::isReadOnly()) {
+            flash('info', '账号已注销，当前为只读模式，无法访问创作和作品管理。');
+            redirect(url('account.php'));
+        }
         if (!self::isAdmin() && !self::isCreator()) {
             flash('error', '权限不足，请先申请成为创作者');
             redirect(url('creator.php'));

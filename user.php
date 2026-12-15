@@ -15,9 +15,10 @@ $user = $uid > 0 ? User::find($uid) : null;
 
 $isSelf  = Auth::check() && Auth::id() === $uid;
 $isAdmin = Auth::isAdmin();
+$isReadOnly = Auth::isReadOnly();
 
-// 被禁用的账号不对外公开（本人与管理员仍可查看）
-if ($user && (int) $user['status'] !== 1 && !$isSelf && !$isAdmin) {
+// 已注销账号保留 UID 和只读主页；仅被禁用（未注销）的账号不对外公开。
+if ($user && (int) $user['status'] !== 1 && empty($user['cancelled_at']) && !$isSelf && !$isAdmin) {
     $user = null;
 }
 
@@ -49,10 +50,15 @@ require __DIR__ . '/partials/header.php';
             <p class="profile-hero-login">@<?= e($user['username']) ?></p>
             <div class="profile-badges">
                 <span class="badge <?= e(role_badge_class($user['role'])) ?>"><?= e(role_label($user['role'])) ?></span>
-                <?php if ((int) $user['status'] === 1): ?>
+                <?php if (!empty($user['cancelled_at'])): ?>
+                    <span class="badge badge-muted">已注销</span>
+                    <?php if ((int) $user['status'] !== 1): ?>
+                        <span class="badge badge-danger">已封禁</span>
+                    <?php endif; ?>
+                <?php elseif ((int) $user['status'] === 1): ?>
                     <span class="badge badge-success">正常</span>
                 <?php else: ?>
-                    <span class="badge badge-danger">已禁用</span>
+                    <span class="badge badge-danger">已封禁</span>
                 <?php endif; ?>
                 <span class="badge badge-muted">#<?= (int) $user['id'] ?></span>
             </div>
@@ -60,14 +66,18 @@ require __DIR__ . '/partials/header.php';
         <div class="profile-hero-actions" style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
             <a href="<?= e(url('works.php?uid=' . (int) $user['id'])) ?>" class="btn btn-ghost">作品 (<?= count($works) ?>)</a>
             <?php if ($isSelf): ?>
-                <?php if ($user['role'] === 'admin'): ?>
-                    <a href="<?= e(url('admin.php')) ?>" class="btn btn-ghost">管理后台</a>
-                <?php elseif ($user['role'] === 'creator'): ?>
-                    <a href="<?= e(url('creator.php')) ?>" class="btn btn-ghost">创作中心</a>
+                <?php if ($isReadOnly || !empty($user['cancelled_at'])): ?>
+                    <a href="<?= e(url('account.php')) ?>" class="btn btn-primary">恢复申请 / 注销状态</a>
                 <?php else: ?>
-                    <a href="<?= e(url('creator.php')) ?>" class="btn btn-ghost">申请成为创作者</a>
+                    <?php if ($user['role'] === 'admin'): ?>
+                        <a href="<?= e(url('admin.php')) ?>" class="btn btn-ghost">管理后台</a>
+                    <?php elseif ($user['role'] === 'creator'): ?>
+                        <a href="<?= e(url('creator.php')) ?>" class="btn btn-ghost">创作中心</a>
+                    <?php else: ?>
+                        <a href="<?= e(url('creator.php')) ?>" class="btn btn-ghost">申请成为创作者</a>
+                    <?php endif; ?>
+                    <a href="<?= e(url('profile.php')) ?>" class="btn btn-ghost">编辑资料</a>
                 <?php endif; ?>
-                <a href="<?= e(url('profile.php')) ?>" class="btn btn-ghost">编辑资料</a>
             <?php endif; ?>
         </div>
     </div>

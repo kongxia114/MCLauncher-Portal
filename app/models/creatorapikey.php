@@ -108,6 +108,9 @@ class CreatorApiKey
             if ((int) $user['status'] !== 1) {
                 throw new \RuntimeException('该用户账号已被禁用，请先解封');
             }
+            if (!empty($user['cancelled_at'])) {
+                throw new \RuntimeException('该用户账号已注销，请先恢复账号后再签发 API Key');
+            }
 
             do {
                 $key = bin2hex(random_bytes(24));
@@ -181,16 +184,18 @@ class CreatorApiKey
         }
         try {
             self::ensureTable();
+            User::ensureSchema();
             $pdo = Database::connection();
             $stmt = $pdo->prepare(
-                'SELECT k.id, k.user_id, u.role, u.status
+                'SELECT k.id, k.user_id, u.role, u.status, u.cancelled_at
                  FROM creator_api_keys k
                  JOIN users u ON u.id = k.user_id
                  WHERE k.api_key = ? AND k.status = \'active\' LIMIT 1'
             );
             $stmt->execute([$provided]);
             $row = $stmt->fetch();
-            if (!$row || (int) $row['status'] !== 1 || !in_array($row['role'], ['creator', 'admin'], true)) {
+            if (!$row || (int) $row['status'] !== 1 || !empty($row['cancelled_at'])
+                || !in_array($row['role'], ['creator', 'admin'], true)) {
                 return false;
             }
             // 记录最近使用时间，最多每 5 分钟写一次，避免每个 API 请求都产生更新。

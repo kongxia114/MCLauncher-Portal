@@ -15,7 +15,7 @@ $user = $uid > 0 ? User::find($uid) : null;
 $isSelf  = Auth::check() && Auth::id() === $uid;
 $isAdmin = Auth::isAdmin();
 
-if ($user && (int) $user['status'] !== 1 && !$isSelf && !$isAdmin) {
+if ($user && (int) $user['status'] !== 1 && empty($user['cancelled_at']) && !$isSelf && !$isAdmin) {
     $user = null;
 }
 
@@ -39,6 +39,9 @@ require __DIR__ . '/partials/header.php';
                 <div class="repo-meta">
                     <a href="<?= e(url('user.php?uid=' . (int) $user['id'])) ?>">@<?= e($user['username']) ?></a>
                     <span class="badge <?= e(role_badge_class($user['role'])) ?>"><?= e(role_label($user['role'])) ?></span>
+                    <?php if (!empty($user['cancelled_at'])): ?>
+                        <span class="badge badge-muted">已注销</span>
+                    <?php endif; ?>
                     <span><?= count($works) ?> 个公开作品</span>
                 </div>
             </div>

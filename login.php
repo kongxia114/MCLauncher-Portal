@@ -6,6 +6,9 @@ use App\Core\Captcha;
 use App\Core\Csrf;
 
 if (Auth::check()) {
+    if (Auth::isReadOnly()) {
+        redirect(url('account.php'));
+    }
     if (Auth::isAdmin()) {
         redirect(url('admin.php'));
     }
@@ -26,6 +29,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash('error', '验证码错误，请重新输入');
     } elseif (Auth::attempt($username, $password)) {
         flash('success', '登录成功，欢迎回来！');
+        if (Auth::isReadOnly()) {
+            flash('info', '账号已注销，当前为只读模式。');
+            redirect(url('account.php'));
+        }
         // 管理员进入管理后台，创作者进入创作中心，普通用户回首页
         if (Auth::isAdmin()) {
             redirect(url('admin.php'));
@@ -35,7 +42,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         redirect(url(''));
     } else {
-        flash('error', '用户名或密码错误，多次失败将被临时锁定。');
+        flash('error', Auth::failureReason() ?: '用户名或密码错误，多次失败将被临时锁定。');
     }
     with_input();
     redirect(url('login.php'));

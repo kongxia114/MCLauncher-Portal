@@ -13,6 +13,10 @@ use App\Models\CreatorApplication;
 use App\Models\Program;
 
 Auth::requireLogin();
+if (Auth::isReadOnly()) {
+    flash('info', '账号已注销，当前为只读模式，无法访问创作中心。');
+    redirect(url('account.php'));
+}
 $currentUser = Auth::user();
 $userId = (int) $currentUser['id'];
 $role = (string) $currentUser['role'];
