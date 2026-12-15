@@ -38,6 +38,9 @@ foreach ($repositories as $repo) {
 }
 $platforms = ProgramAsset::platforms();
 $publisher = (string) ($program['publisher_username'] ?? '');
+$sourceRepository = !empty($program['source_repository_id'])
+    ? DownloadRepository::find((int) $program['source_repository_id'])
+    : null;
 
 $formatBytes = static function (int $bytes): string {
     if ($bytes <= 0) {
@@ -72,6 +75,9 @@ $formatBytes = static function (int $bytes): string {
                 站长
             <?php endif; ?>
         </span>
+        <?php if ($sourceRepository && GitHubSync::isGitHubRepositoryUrl((string) $sourceRepository['base_url'])): ?>
+            <span><a href="<?= e((string) $sourceRepository['base_url']) ?>" target="_blank" rel="noopener noreferrer">GitHub 仓库</a></span>
+        <?php endif; ?>
         <span><?= count($versions) ?> 个版本</span>
     </div>
 </div>

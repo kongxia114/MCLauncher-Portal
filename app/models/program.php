@@ -155,6 +155,16 @@ class Program
         return (int) $pdo->lastInsertId();
     }
 
+    /** 设置/清除作品关联的源仓库（GitHub 下载仓库）。 */
+    public static function setSourceRepositoryId(int $id, ?int $repositoryId): bool
+    {
+        self::ensureTable();
+        $stmt = Database::connection()->prepare(
+            'UPDATE programs SET source_repository_id = ?, updated_at = NOW() WHERE id = ?'
+        );
+        return $stmt->execute([$repositoryId, $id]);
+    }
+
     public static function countAll(bool $publishedOnly = false, ?int $createdBy = null): int
     {
         self::ensureTable();

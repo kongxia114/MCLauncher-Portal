@@ -22,6 +22,47 @@ class GitHubSync
     }
 
     /**
+     * 把 GitHub 仓库链接规范化成 https://github.com/owner/repo/。
+     * 仅接受 http/https 的 github.com 链接。
+     */
+    public static function normalizeRepositoryUrl(string $url): ?string
+    {
+        $url = trim($url);
+        $parts = parse_url($url);
+        if ($parts === false || empty($parts['scheme'])) {
+            return null;
+        }
+        if (!in_array(strtolower((string) $parts['scheme']), ['http', 'https'], true)) {
+            return null;
+        }
+        $parsed = self::parseRepositoryUrl($url);
+        if ($parsed === null) {
+            return null;
+        }
+        return 'https://github.com/' . $parsed['owner'] . '/' . $parsed['repo'] . '/';
+    }
+
+    /**
+     * 从 GitHub 仓库链接提取一个纯小写 slug，供作品 URL 标识使用。
+     */
+    public static function repositorySlug(string $url): ?string
+    {
+        $parsed = self::parseRepositoryUrl(trim($url));
+        if ($parsed === null) {
+            return null;
+        }
+        $slug = strtolower((string) preg_replace('/[^A-Za-z0-9]+/', '-', $parsed['repo']));
+        $slug = trim($slug, '-');
+        if (strlen($slug) > 80) {
+            $slug = rtrim(substr($slug, 0, 80), '-');
+        }
+        if (strlen($slug) < 2) {
+            $slug = 'work-' . substr(sha1($parsed['owner'] . '/' . $parsed['repo']), 0, 8);
+        }
+        return $slug;
+    }
+
+    /**
      * 同步所有启用的 GitHub 仓库。非 GitHub 仓库直接跳过。
      * @return array<int, array<string, mixed>>
      */

@@ -13,7 +13,7 @@
 - 账号系统：注册 / 登录 / 登出、邀请码、注册开关、登录失败限速
 - 个人资料：昵称、邮箱、密码、头像、个人介绍；未上传头像时按用户 ID 生成固定模式的 GitHub 风格默认 identicon 头像
 - 角色系统：管理员 / 创作者 / 普通用户；角色隔离后台页面和作品管理权限
-- 创作者中心：普通用户提交申请 → 管理员审核 → 自动升级为创作者；创作者可管理自己的作品、版本和各平台下载项
+- 创作者中心：普通用户提交申请 → 管理员审核 → 自动升级为创作者；创作者可管理自己的作品、版本和各平台下载项；作品表单支持填写 GitHub 仓库地址（也可把仓库地址直接粘贴到 URL 标识），自动提取 slug、关联仓库并同步 Release
 - 公开作品页：`works.php?uid=1` 展示用户已发布作品，个人主页同时提供作品预览和入口
 - 创作者 API Key：创作者可申请、管理员审核签发，一人一码；可在 `admin/creator_api_keys.php` 单独管理
 - 管理员后台：按「基本功能 / 内容管理 / 用户数据 / 安全设置」分组导航；用户管理、账号编辑、封禁/解封、角色调整、密码重置、创作者申请与 API Key 审核
@@ -52,7 +52,7 @@
 6. 在后台「下载仓库」中添加 GitHub 仓库地址
 7. 在后台「程序 / 作品」中查看同步结果、版本和平台下载项
 8. 普通用户可在右上角菜单或个人主页提交「申请成为创作者」；管理员在「用户数据 → 创作者申请」审核，通过后自动成为创作者
-9. 创作者从右上角「创作中心」进入作品管理；创作者的 API Key 申请在「安全设置 → 创作者 API Key」审核签发（一人一码）
+9. 创作者从右上角「创作中心」进入作品管理；作品表单可填写 GitHub 仓库地址自动同步版本，也可直接粘贴 GitHub 链接到「URL 标识」；创作者的 API Key 申请在「安全设置 → 创作者 API Key」审核签发（一人一码）
 
 > 对外发布时请确保站点使用 HTTPS，并确认 `app/config/config.php` 永远不会提交到仓库。
 
@@ -61,15 +61,15 @@
 正式发布流程是“源码 → 构建 → 发布包 → 手动部署”：
 
 ```bash
-php tools/build.php --version 1.1.1
+php tools/build.php --version 1.1.2
 php tests/smoke.php
 ```
 
 构建产物在 `dist/`：
 
 - `dist/site/`：干净的站点目录
-- `dist/MCLauncher-Portal-1.1.1.zip`：可直接解压到站点根目录的发布包
-- `dist/MCLauncher-Portal-1.1.1.zip.sha256`：校验和
+- `dist/MCLauncher-Portal-1.1.2.zip`：可直接解压到站点根目录的发布包
+- `dist/MCLauncher-Portal-1.1.2.zip.sha256`：校验和
 - `dist/build-manifest.json`：文件清单
 
 发布包不包含 `app/config/config.php`、`install.lock`、用户上传文件、日志、`docs/`、`tools/`、`tests/`、原始 `database/schema.sql` 等内容；数据库结构会在构建时从 `database/schema.sql` 生成 `database/schema.php`。

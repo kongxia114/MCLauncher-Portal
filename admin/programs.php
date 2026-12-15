@@ -3,6 +3,8 @@ require __DIR__ . '/../app/core/bootstrap.php';
 
 use App\Core\Auth;
 use App\Core\Csrf;
+use App\Core\GitHubSync;
+use App\Models\DownloadRepository;
 use App\Models\Program;
 
 Auth::requireCreator();
@@ -37,12 +39,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($action === 'save') {
         $id = max(0, (int) ($_POST['id'] ?? 0));
         $name = trim((string) ($_POST['name'] ?? ''));
-        $slug = strtolower(trim((string) ($_POST['slug'] ?? '')));
+        $slugInput = trim((string) ($_POST['slug'] ?? ''));
+        $slug = strtolower($slugInput);
         $description = trim((string) ($_POST['description'] ?? ''));
         $language = trim((string) ($_POST['language'] ?? ''));
         $sortOrder = (int) ($_POST['sort_order'] ?? 0);
         $published = isset($_POST['is_published']);
+        $githubUrl = trim((string) ($_POST['github_url'] ?? ''));
 
+        $existing = null;
         if ($id > 0) {
             $existing = Program::find($id);
             if (!$existing) {
@@ -56,6 +61,69 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         $errors = [];
+        $existingSourceRepo = ($existing && !empty($existing['source_repository_id']))
+            ? DownloadRepository::find((int) $existing['source_repository_id'])
+            : null;
+        $canLinkGithub = $existing === null || $existingSourceRepo === null;
+        $slugDerivedFromGithub = false;
+        $normalizedGithubUrl = null;
+        $githubRepoId = null;
+
+        if (mb_strlen($githubUrl) > 500) {
+            $errors[] = 'GitHub 仓库地址不能超过 500 个字符';
+        }
+
+        // 兼容直接把 GitHub 仓库地址粘到“URL 标识”里的情况：自动提取 slug 和仓库地址。
+        if ($canLinkGithub && preg_match('~^https?://~i', $slugInput)) {
+            $detectedGithub = GitHubSync::normalizeRepositoryUrl($slugInput);
+            if ($detectedGithub === null) {
+                $errors[] = 'URL 标识不能填写普通网址；请填写英文 slug，或把 GitHub 仓库地址填到下方仓库地址字段';
+            } else {
+                $separateGithub = $githubUrl !== '' ? GitHubSync::normalizeRepositoryUrl($githubUrl) : null;
+                if ($githubUrl !== '' && ($separateGithub === null || strcasecmp($separateGithub, $detectedGithub) !== 0)) {
+                    $errors[] = 'URL 标识中的 GitHub 地址与 GitHub 仓库地址不一致';
+                } else {
+                    $githubUrl = $detectedGithub;
+                    $derivedSlug = GitHubSync::repositorySlug($detectedGithub);
+                    if ($derivedSlug !== null) {
+                        $slug = $derivedSlug;
+                        $slugDerivedFromGithub = true;
+                    }
+                }
+            }
+        }
+
+        if ($canLinkGithub && $githubUrl !== '') {
+            $normalizedGithubUrl = GitHubSync::normalizeRepositoryUrl($githubUrl);
+            if ($normalizedGithubUrl === null) {
+                $errors[] = 'GitHub 仓库地址格式无效，仅支持 https://github.com/owner/repo';
+            } else {
+                $githubUrl = $normalizedGithubUrl;
+                if ($slug === '' || $slugDerivedFromGithub) {
+                    $derivedSlug = GitHubSync::repositorySlug($normalizedGithubUrl);
+                    if ($derivedSlug !== null) {
+                        $slug = $derivedSlug;
+                        $slugDerivedFromGithub = true;
+                    }
+                }
+            }
+        }
+
+        // 从仓库自动得到的 slug 如果撞车，自动补数字后缀；手动填写的 slug 仍提示重复。
+        if ($slugDerivedFromGithub && $slug !== '') {
+            $baseSlug = $slug;
+            $counter = 2;
+            while (true) {
+                $duplicate = Program::findBySlug($slug);
+                if (!$duplicate || (int) $duplicate['id'] === $id) {
+                    break;
+                }
+                $suffix = '-' . $counter;
+                $slug = rtrim(substr($baseSlug, 0, max(1, 80 - strlen($suffix))), '-') . $suffix;
+                $counter++;
+            }
+        }
+
         if ($name === '') {
             $errors[] = '请填写' . $noun . '名称';
         } elseif (mb_strlen($name) > 100) {
@@ -64,7 +132,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($slug === '') {
             $errors[] = '请填写 URL 标识';
         } elseif (!preg_match('/^[a-z0-9][a-z0-9-]{1,79}$/', $slug)) {
-            $errors[] = 'URL 标识只能使用小写字母、数字和连字符，长度 2–80';
+            $errors[] = 'URL 标识只能使用小写字母、数字和连字符，长度 2–80；GitHub 仓库地址请填到下方仓库地址字段';
         } else {
             $duplicate = Program::findBySlug($slug);
             if ($duplicate && (int) $duplicate['id'] !== $id) {
@@ -74,16 +142,59 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (mb_strlen($language) > 60) {
             $errors[] = '语言/分类不能超过 60 个字符';
         }
-        if ($errors) {
-            foreach ($errors as $error) {
-                flash('error', $error);
+
+        // 检查目标 GitHub 仓库是否已关联其他作品或被管理员禁用。
+        if ($normalizedGithubUrl !== null) {
+            $repo = DownloadRepository::findByBaseUrl($normalizedGithubUrl, true);
+            if ($repo) {
+                if ((int) $repo['enabled'] !== 1) {
+                    $errors[] = '该 GitHub 仓库当前被禁用，请联系管理员处理';
+                } else {
+                    $repoProgram = Program::findByRepositoryId((int) $repo['id']);
+                    if ($repoProgram && (int) $repoProgram['id'] !== $id) {
+                        $errors[] = '该 GitHub 仓库已关联其他作品，不能重复关联';
+                    } else {
+                        $githubRepoId = (int) $repo['id'];
+                    }
+                }
             }
+        }
+
+        if ($errors) {
+            flash('error', implode('；', $errors));
             with_input();
             redirect(url('admin/programs.php' . ($id > 0 ? '?edit=' . $id : '')));
         }
 
-        Program::save($id > 0 ? $id : null, $name, $slug, $description, $language, $sortOrder, $published, Auth::id());
-        flash('success', $noun . '已保存');
+        $programId = Program::save($id > 0 ? $id : null, $name, $slug, $description, $language, $sortOrder, $published, Auth::id());
+        if ($canLinkGithub && $normalizedGithubUrl !== null) {
+            $repoId = $githubRepoId;
+            if ($repoId === null) {
+                $repoName = GitHubSync::repositorySlug($normalizedGithubUrl) ?: ('github-' . $programId);
+                $repoId = DownloadRepository::save(null, $repoName, $normalizedGithubUrl, true, 0, Auth::id());
+            }
+            Program::setSourceRepositoryId($programId, $repoId);
+
+            $syncResult = ['ok' => false, 'message' => '同步未执行'];
+            try {
+                $syncResult = GitHubSync::syncRepositoryById($repoId, true);
+            } catch (\Throwable $e) {
+                logger('error', '作品关联 GitHub 后同步失败', [
+                    'program_id' => $programId,
+                    'repository_id' => $repoId,
+                    'error' => $e->getMessage(),
+                ]);
+                $syncResult = ['ok' => false, 'message' => $e->getMessage()];
+            }
+            if (!empty($syncResult['ok'])) {
+                flash('success', $noun . '已保存，已关联 GitHub 仓库并同步版本');
+            } else {
+                flash('success', $noun . '已保存并关联 GitHub 仓库');
+                flash('info', 'GitHub 同步暂未成功：' . mb_substr((string) ($syncResult['message'] ?? '未知错误'), 0, 120));
+            }
+        } else {
+            flash('success', $noun . '已保存');
+        }
         redirect(url('admin/programs.php'));
     }
 
@@ -110,6 +221,11 @@ $formDescription = old('description', (string) ($editing['description'] ?? ''));
 $formLanguage = old('language', (string) ($editing['language'] ?? ''));
 $formSort = old('sort_order', (string) ($editing['sort_order'] ?? 0));
 $formPublished = $editing ? (int) $editing['is_published'] === 1 : true;
+$formGithubUrl = old('github_url', '');
+$linkedRepository = ($editing && !empty($editing['source_repository_id']))
+    ? DownloadRepository::find((int) $editing['source_repository_id'])
+    : null;
+$hasSourceRepository = $linkedRepository !== null;
 
 $pageTitle = $isAdmin ? '程序管理' : '我的作品';
 require __DIR__ . '/../partials/header.php';
@@ -125,7 +241,7 @@ require __DIR__ . '/../partials/admin_nav.php';
     <?php if ($isAdmin): ?>
         程序只负责前台展示；版本下载项关联到「下载仓库」里的外部基础地址。用户会先看到下载列表，再点进程序看版本。
     <?php else: ?>
-        这里只显示你创建的作品；进入作品后可以管理版本和各平台下载项。下载仓库由管理员维护。
+        这里只显示你创建的作品；进入作品后可以管理版本和各平台下载项。填写 GitHub 仓库地址时，系统会自动创建/关联下载仓库并尝试同步。
     <?php endif; ?>
 </p>
 
@@ -188,11 +304,32 @@ require __DIR__ . '/../partials/admin_nav.php';
         </div>
 
         <div class="form-row">
-            <label class="form-label" for="program-slug">URL 标识</label>
-            <input class="input" id="program-slug" type="text" name="slug" maxlength="80"
-                   value="<?= e($formSlug) ?>" placeholder="例如：mclauncher" required>
-            <p class="form-hint">前台地址为 program.php?slug=标识，只能使用小写字母、数字和连字符。</p>
+            <label class="form-label" for="program-slug">URL 标识（slug）</label>
+            <input class="input" id="program-slug" type="text" name="slug" maxlength="500"
+                   value="<?= e($formSlug) ?>" placeholder="例如：mclauncher">
+            <p class="form-hint">前台地址为 program.php?slug=标识，只填英文短名（小写字母、数字、连字符，2–80 位）。也可以直接粘贴 GitHub 仓库地址，系统会自动提取 slug 并关联仓库。</p>
         </div>
+
+        <?php if ($hasSourceRepository): ?>
+            <div class="form-row">
+                <label class="form-label">GitHub 仓库地址</label>
+                <div class="api-key-box" style="margin:0;">
+                    <?php if ($linkedRepository): ?>
+                        <a href="<?= e((string) $linkedRepository['base_url']) ?>" target="_blank" rel="noopener noreferrer"><?= e((string) $linkedRepository['base_url']) ?></a>
+                    <?php else: ?>
+                        <span class="text-muted">已关联的仓库记录不存在</span>
+                    <?php endif; ?>
+                </div>
+                <p class="form-hint">该作品已关联 GitHub 仓库，版本和下载项会按仓库同步。</p>
+            </div>
+        <?php else: ?>
+            <div class="form-row">
+                <label class="form-label" for="program-github">GitHub 仓库地址 <span class="text-muted">（可选）</span></label>
+                <input class="input" id="program-github" type="url" name="github_url" maxlength="500"
+                       value="<?= e($formGithubUrl) ?>" placeholder="https://github.com/owner/repo">
+                <p class="form-hint">填写后会创建/关联 GitHub 下载仓库，并尝试同步 Release 和各平台下载项；作品名称/介绍/语言可能以仓库信息为准。</p>
+            </div>
+        <?php endif; ?>
 
         <div class="form-row">
             <label class="form-label" for="program-description"><?= e($noun) ?>介绍</label>

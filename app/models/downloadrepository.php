@@ -31,6 +31,21 @@ class DownloadRepository
         return (int) Database::connection()->query('SELECT COUNT(*) FROM download_repositories')->fetchColumn();
     }
 
+    /** 按登记地址查找仓库（GitHub 关联时可用大小写不敏感匹配）。 */
+    public static function findByBaseUrl(string $baseUrl, bool $caseInsensitive = false): ?array
+    {
+        self::ensureTable();
+        $sql = 'SELECT id, name, base_url, enabled, sort_order, download_count, created_by,
+                       last_synced_at, last_sync_error, created_at, updated_at
+                FROM download_repositories
+                WHERE ' . ($caseInsensitive ? 'LOWER(base_url) = LOWER(?)' : 'base_url = ?') . '
+                ORDER BY id ASC LIMIT 1';
+        $stmt = Database::connection()->prepare($sql);
+        $stmt->execute([$baseUrl]);
+        $row = $stmt->fetch();
+        return $row ?: null;
+    }
+
     public static function find(int $id): ?array
     {
         self::ensureTable();

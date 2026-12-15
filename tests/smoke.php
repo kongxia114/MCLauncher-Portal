@@ -288,6 +288,7 @@ try {
     // ---------- 单元检查 ----------
     require $workSite . '/app/core/functions.php';
     require $workSite . '/app/core/auth.php';
+    require $workSite . '/app/core/githubsync.php';
 
     $_SERVER['REMOTE_ADDR'] = '203.0.113.10';
     $_SERVER['HTTP_X_FORWARDED_FOR'] = '8.8.8.8';
@@ -336,6 +337,12 @@ try {
     check(user_avatar_url(['id' => 42, 'avatar' => '']) === '/avatar.php?uid=42', '无上传头像时使用本地默认头像端点');
     check(user_avatar_url(['id' => 42, 'avatar' => 'uploads/a.png']) === '/uploads/a.png', '有上传头像时优先使用上传头像');
     check(strpos(asset('css/style.css'), '/assets/css/style.css?v=') !== false, 'asset() 为 CSS 附加文件版本号，避免旧样式缓存');
+    check(App\Core\GitHubSync::normalizeRepositoryUrl('https://github.com/kongxia114/death-Swap') === 'https://github.com/kongxia114/death-Swap/',
+          'GitHub 仓库地址可以自动规范化');
+    check(App\Core\GitHubSync::repositorySlug('https://github.com/kongxia114/death-Swap') === 'death-swap',
+          'GitHub 仓库名可以自动提取作品 slug');
+    check(App\Core\GitHubSync::normalizeRepositoryUrl('https://example.com/owner/repo') === null,
+          '非 GitHub 仓库不会误识别');
 
     // ---------- HTTP 检查（PHP 内置服务器） ----------
     if (!function_exists('proc_open')) {
