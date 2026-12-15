@@ -335,6 +335,7 @@ try {
     check(role_label('admin') === '管理员' && role_label('creator') === '创作者' && role_label('user') === '普通用户', '角色中文名称映射正确');
     check(user_avatar_url(['id' => 42, 'avatar' => '']) === '/avatar.php?uid=42', '无上传头像时使用本地默认头像端点');
     check(user_avatar_url(['id' => 42, 'avatar' => 'uploads/a.png']) === '/uploads/a.png', '有上传头像时优先使用上传头像');
+    check(strpos(asset('css/style.css'), '/assets/css/style.css?v=') !== false, 'asset() 为 CSS 附加文件版本号，避免旧样式缓存');
 
     // ---------- HTTP 检查（PHP 内置服务器） ----------
     if (!function_exists('proc_open')) {

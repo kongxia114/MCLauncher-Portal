@@ -177,10 +177,22 @@ if (!function_exists('url')) {
 }
 
 if (!function_exists('asset')) {
-    /** 生成静态资源 URL。 */
+    /**
+     * 生成静态资源 URL，并附加文件修改时间作为版本号。
+     * 修改 CSS/JS 后浏览器会请求新的 URL，避免继续使用缓存的旧样式。
+     */
     function asset(string $path): string
     {
-        return base_url() . '/assets/' . ltrim($path, '/');
+        $cleanPath = ltrim($path, '/');
+        $url = base_url() . '/assets/' . $cleanPath;
+        $file = base_path('assets/' . $cleanPath);
+        if (is_file($file)) {
+            $mtime = @filemtime($file);
+            if ($mtime !== false) {
+                $url .= '?v=' . $mtime;
+            }
+        }
+        return $url;
     }
 }
 

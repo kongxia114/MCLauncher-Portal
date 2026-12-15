@@ -74,7 +74,7 @@ $selfUrl     = $currentUser ? url('user.php?uid=' . (int) $currentUser['id']) : 
     </div>
 </header>
 
-<main class="container">
+<main class="container<?= isset($adminActive) ? ' has-sidebar' : '' ?>">
     <?php if ($msg = flash('success')): ?>
         <div class="alert alert-success"><?= e($msg) ?></div>
     <?php endif; ?>

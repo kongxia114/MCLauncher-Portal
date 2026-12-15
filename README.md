@@ -61,15 +61,15 @@
 正式发布流程是“源码 → 构建 → 发布包 → 手动部署”：
 
 ```bash
-php tools/build.php --version 1.1.0
+php tools/build.php --version 1.1.1
 php tests/smoke.php
 ```
 
 构建产物在 `dist/`：
 
 - `dist/site/`：干净的站点目录
-- `dist/MCLauncher-Portal-1.1.0.zip`：可直接解压到站点根目录的发布包
-- `dist/MCLauncher-Portal-1.1.0.zip.sha256`：校验和
+- `dist/MCLauncher-Portal-1.1.1.zip`：可直接解压到站点根目录的发布包
+- `dist/MCLauncher-Portal-1.1.1.zip.sha256`：校验和
 - `dist/build-manifest.json`：文件清单
 
 发布包不包含 `app/config/config.php`、`install.lock`、用户上传文件、日志、`docs/`、`tools/`、`tests/`、原始 `database/schema.sql` 等内容；数据库结构会在构建时从 `database/schema.sql` 生成 `database/schema.php`。
