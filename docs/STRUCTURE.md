@@ -7,16 +7,29 @@
 ├── register.php           # 注册页
 ├── logout.php             # 登出（无视图）
 ├── profile.php            # 个人资料页（需登录，本人编辑）
-├── user.php               # 公开个人主页（user.php?uid=1，展示账号信息）
+├── user.php               # 公开个人主页（user.php?uid=1，展示账号信息、作品预览）
+├── works.php              # 公开作品页（works.php?uid=1，展示该用户已发布作品）
+├── avatar.php             # 默认头像端点（按 uid 生成 GitHub 风格 identicon SVG）
+├── creator.php            # 创作者中心 / 普通用户申请成为创作者
+├── creator_api_key.php    # 创作者申请和查看个人 API Key
 ├── captcha.php            # 图形验证码图片端点（?preview=1 用于后台预览/测试）
 ├── install.php            # 安装向导（首次部署用；安装成功后自动锁定，建议删除）
 ├── install.lock           # 安装锁文件（运行时生成，不提交；和 config.php 任一存在都会锁定安装向导）
 │
 ├── admin.php              # 管理后台入口别名（等同 admin/index.php）
-├── admin/                 # 管理员后台（需管理员权限）
-│   ├── index.php          #   仪表盘
-│   ├── users.php          #   用户管理
-│   └── settings.php       #   站点设置（注册开关 / 邀请码 / 验证码配置）
+├── admin/                 # 管理后台与作品管理（管理员全部；创作者仅 programs/versions/assets）
+│   ├── index.php          #   概览仪表盘
+│   ├── basic.php          #   基本功能：注册模式、邀请码
+│   ├── security.php       #   安全设置：验证码、站点 API Key、同步密钥
+│   ├── users.php          #   用户列表
+│   ├── user_edit.php      #   编辑账号（角色、状态、密码）
+│   ├── creator_applications.php # 创作者申请审核
+│   ├── creator_api_keys.php     # 创作者 API Key 审核签发与吊销
+│   ├── programs.php       #   程序 / 作品管理（创作者只能操作自己的作品）
+│   ├── versions.php       #   版本管理
+│   ├── assets.php         #   下载项管理
+│   ├── downloads.php      #   下载仓库
+│   └── settings.php       #   旧站点设置地址兼容跳转
 │
 ├── app/                   # 应用核心（禁止 Web 访问，已被 .htaccess 保护）
 │   ├── config/
@@ -32,8 +45,14 @@
 │   │   ├── captcha.php    #     图形验证码（GD 生成 + 一次性 session 校验，后台可配类型/扭曲度）
 │   │   └── validator.php  #     输入校验器
 │   └── models/            #   数据模型层
-│       ├── user.php       #     用户模型（users 表的读写封装）
-│       └── invitecode.php #     邀请码模型（生成 / 校验 / 核销）
+│       ├── user.php       #     用户模型（users 表的读写封装，含角色迁移）
+│       ├── invitecode.php #     邀请码模型（生成 / 校验 / 核销）
+│       ├── program.php    #     作品模型（支持按创建者过滤）
+│       ├── programversion.php # 作品版本模型
+│       ├── programasset.php   # 版本下载项模型
+│       ├── downloadrepository.php # 下载仓库模型
+│       ├── creatorapplication.php # 创作者申请与审核
+│       └── creatorapikey.php      # 创作者 API Key（一人一码）
 │
 ├── assets/                # 静态资源（可公开访问）
 │   ├── css/style.css      #   全站样式（GitHub 风格）
@@ -50,6 +69,7 @@
 │
 ├── partials/              # 视图公共片段（禁止 Web 直接访问）
 │   ├── header.php         #   页头（HTML 头部 + 顶部栏 + 右上角用户菜单 + 提示框）
+│   ├── admin_nav.php      #   后台/创作中心分组导航
 │   └── footer.php         #   页脚
 │
 ├── docs/                  # 项目文档（不进入发布包，本地/仓库查阅）
@@ -122,5 +142,11 @@ require partials/footer.php  # 渲染页脚 + 引入 JS
 | `App\Core\Captcha` | `app/core/captcha.php` |
 | `App\Core\Validator` | `app/core/validator.php` |
 | `App\Models\User` | `app/models/user.php` |
+| `App\Models\Program` | `app/models/program.php` |
+| `App\Models\ProgramVersion` | `app/models/programversion.php` |
+| `App\Models\ProgramAsset` | `app/models/programasset.php` |
+| `App\Models\DownloadRepository` | `app/models/downloadrepository.php` |
+| `App\Models\CreatorApplication` | `app/models/creatorapplication.php` |
+| `App\Models\CreatorApiKey` | `app/models/creatorapikey.php` |
 
 新增类时，放入对应目录并使用 `App\Core` 或 `App\Models` 命名空间，无需手动 require，自动加载会生效。

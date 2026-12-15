@@ -62,7 +62,16 @@ $formatBytes = static function (int $bytes): string {
         <?php if (!empty($program['language'])): ?>
             <span class="repo-language"><span class="language-dot"></span><?= e($program['language']) ?></span>
         <?php endif; ?>
-        <span>发布者 <?php if ($publisher !== ''): ?>@<?= e($publisher) ?><?php else: ?>站长<?php endif; ?></span>
+        <span>发布者
+            <?php if ($publisher !== '' && (int) $program['created_by'] > 0): ?>
+                <a href="<?= e(url('user.php?uid=' . (int) $program['created_by'])) ?>">@<?= e($publisher) ?></a>
+                · <a href="<?= e(url('works.php?uid=' . (int) $program['created_by'])) ?>">作品</a>
+            <?php elseif ($publisher !== ''): ?>
+                @<?= e($publisher) ?>
+            <?php else: ?>
+                站长
+            <?php endif; ?>
+        </span>
         <span><?= count($versions) ?> 个版本</span>
     </div>
 </div>

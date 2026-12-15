@@ -3,9 +3,11 @@ declare(strict_types=1);
 
 namespace App\Core;
 
+use App\Models\CreatorApiKey;
+
 /**
  * API 密钥校验：
- * - guard()     保护 /api/*.php，读取 settings.api_key
+ * - guard()     保护 /api/*.php，允许站点总 API Key 或创作者个人 API Key
  * - guardSync() 保护 /sync.php，读取独立的 settings.sync_api_key
  * 网页和 download.php 不受影响。
  */
@@ -13,7 +15,19 @@ class ApiAuth
 {
     public static function guard(): void
     {
-        self::guardKey('api_key', 'X-API-Key', 'API Key', false);
+        $required = trim((string) \setting('api_key', ''));
+        if ($required === '') {
+            // 站点没有启用总 Key 时沿用旧行为：JSON API 公开。
+            return;
+        }
+        $provided = self::providedKey('X-API-Key');
+        if ($provided !== '' && hash_equals($required, $provided)) {
+            return;
+        }
+        if ($provided !== '' && CreatorApiKey::isValidKey($provided)) {
+            return;
+        }
+        self::deny(401, '缺少或无效的API Key');
     }
 
     public static function guardSync(): void

@@ -6,6 +6,12 @@ use App\Core\Captcha;
 use App\Core\Csrf;
 
 if (Auth::check()) {
+    if (Auth::isAdmin()) {
+        redirect(url('admin.php'));
+    }
+    if (Auth::isCreator()) {
+        redirect(url('creator.php'));
+    }
     redirect(url(''));
 }
 
@@ -20,8 +26,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash('error', '验证码错误，请重新输入');
     } elseif (Auth::attempt($username, $password)) {
         flash('success', '登录成功，欢迎回来！');
-        // 管理员登录后直接进入管理后台
-        redirect(Auth::isAdmin() ? url('admin.php') : url(''));
+        // 管理员进入管理后台，创作者进入创作中心，普通用户回首页
+        if (Auth::isAdmin()) {
+            redirect(url('admin.php'));
+        }
+        if (Auth::isCreator()) {
+            redirect(url('creator.php'));
+        }
+        redirect(url(''));
     } else {
         flash('error', '用户名或密码错误，多次失败将被临时锁定。');
     }

@@ -6,12 +6,19 @@ use App\Core\Csrf;
 use App\Models\Program;
 use App\Models\ProgramVersion;
 
-Auth::requireAdmin();
+Auth::requireCreator();
+$isAdmin = Auth::isAdmin();
+$ownerId = (int) Auth::id();
+$adminActive = 'programs';
 
 $programId = max(0, (int) ($_GET['program'] ?? $_POST['program_id'] ?? 0));
 $program = $programId > 0 ? Program::find($programId) : null;
 if (!$program) {
     flash('error', '找不到该程序');
+    redirect(url('admin/programs.php'));
+}
+if (!$isAdmin && (int) $program['created_by'] !== $ownerId) {
+    flash('error', '只能管理自己的作品');
     redirect(url('admin/programs.php'));
 }
 
@@ -23,7 +30,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string) ($_POST['action'] ?? '');
 
     if ($action === 'delete') {
-        ProgramVersion::delete((int) ($_POST['id'] ?? 0));
+        $deleteId = (int) ($_POST['id'] ?? 0);
+        $targetVersion = $deleteId > 0 ? ProgramVersion::find($deleteId) : null;
+        if (!$targetVersion || (int) $targetVersion['program_id'] !== $programId) {
+            flash('error', '找不到该版本');
+            redirect(url('admin/versions.php?program=' . $programId));
+        }
+        ProgramVersion::delete($deleteId);
         flash('success', '版本及其下载项已删除');
         redirect(url('admin/versions.php?program=' . $programId));
     }
@@ -36,6 +49,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $channel = (string) ($_POST['channel'] ?? 'stable');
         $releasedAt = trim((string) ($_POST['released_at'] ?? ''));
         $published = isset($_POST['is_published']);
+
+        if ($id > 0) {
+            $existingVersion = ProgramVersion::find($id);
+            if (!$existingVersion || (int) $existingVersion['program_id'] !== $programId) {
+                flash('error', '找不到该版本');
+                redirect(url('admin/versions.php?program=' . $programId));
+            }
+        }
 
         $errors = [];
         if ($version === '') {
@@ -93,6 +114,7 @@ $formPublished = $editing ? (int) $editing['is_published'] === 1 : true;
 
 $pageTitle = '版本管理';
 require __DIR__ . '/../partials/header.php';
+require __DIR__ . '/../partials/admin_nav.php';
 ?>
 
 <div class="admin-head">

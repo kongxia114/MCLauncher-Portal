@@ -12,7 +12,7 @@ if (Auth::check()) {
     redirect(url(''));
 }
 
-// 注册模式：open=开放 / invite=邀请制 / closed=关闭（后台「站点设置」可改）
+// 注册模式：open=开放 / invite=邀请制 / closed=关闭（后台「基本功能」可改）
 $regMode = setting('register_mode', 'open');
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {

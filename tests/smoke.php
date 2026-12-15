@@ -212,6 +212,9 @@ try {
     check(!isset($files['database/schema.sql']), '发布包不包含原始 database/schema.sql');
     check(!isset($files['app/config/config.php']), '发布包不包含 app/config/config.php');
     check(!isset($files['install.lock']), '发布包不包含 install.lock');
+    foreach (['avatar.php', 'creator.php', 'creator_api_key.php', 'works.php', 'admin/basic.php', 'admin/security.php', 'admin/creator_applications.php', 'admin/creator_api_keys.php'] as $newFile) {
+        check(isset($files[$newFile]), '发布包包含新增页面：' . $newFile);
+    }
 
     $artifactName = (string) ($manifest['artifact'] ?? '');
     $artifactPath = $root . '/dist/' . $artifactName;
@@ -261,6 +264,7 @@ try {
         $generated = require $schemaPhp;
         $source = file_get_contents($schemaSqlFile);
         check(is_string($generated) && $generated === $source, 'schema.php 内容与原始 schema.sql 一致');
+        check(is_string($generated) && strpos($generated, 'creator_applications') !== false && strpos($generated, 'creator_api_keys') !== false, 'schema.php 包含创作者申请和 API Key 表');
     } else {
         check(false, 'schema.php 或源 schema.sql 缺失');
     }
@@ -327,6 +331,10 @@ try {
     }
     check($keptOk && $noSecrets, 'with_input() 保留普通字段且不保存密码/令牌/验证码');
     $_SESSION = [];
+
+    check(role_label('admin') === '管理员' && role_label('creator') === '创作者' && role_label('user') === '普通用户', '角色中文名称映射正确');
+    check(user_avatar_url(['id' => 42, 'avatar' => '']) === '/avatar.php?uid=42', '无上传头像时使用本地默认头像端点');
+    check(user_avatar_url(['id' => 42, 'avatar' => 'uploads/a.png']) === '/uploads/a.png', '有上传头像时优先使用上传头像');
 
     // ---------- HTTP 检查（PHP 内置服务器） ----------
     if (!function_exists('proc_open')) {
@@ -409,6 +417,22 @@ try {
     check((bool) preg_match('/^Strict-Transport-Security:\s*max-age=31536000/im', $headers), 'HTTPS 响应含 HSTS');
     check((bool) preg_match('/^Set-Cookie:.*;\s*secure/im', $headers), 'HTTPS 下 Session Cookie 带 Secure');
     check((bool) preg_match('/^Set-Cookie:.*HttpOnly/im', $headers), 'Session Cookie 带 HttpOnly');
+
+    // 默认头像：确定性 SVG，且与 uid 绑定
+    $avatarA = httpRequest($base . '/avatar.php?uid=42');
+    $avatarB = httpRequest($base . '/avatar.php?uid=42');
+    $avatarC = httpRequest($base . '/avatar.php?uid=43');
+    check($avatarA['status'] === 200 && stripos(implode("\n", $avatarA['headers']), 'Content-Type: image/svg+xml') !== false, 'avatar.php 返回 SVG 图片');
+    check(strpos($avatarA['body'], '<svg') !== false && $avatarA['body'] === $avatarB['body'], '相同 uid 的默认头像稳定一致');
+    check($avatarA['body'] !== $avatarC['body'], '不同 uid 的默认头像不同');
+
+    // 未登录访问创作中心/创作者 API Key 页面应回到登录页
+    $response = httpRequest($base . '/creator.php');
+    check($response['status'] === 302 && stripos(implode("\n", $response['headers']), 'login.php') !== false, '未登录访问 creator.php 跳转登录');
+    $response = httpRequest($base . '/creator_api_key.php');
+    check($response['status'] === 302 && stripos(implode("\n", $response['headers']), 'login.php') !== false, '未登录访问 creator_api_key.php 跳转登录');
+    $response = httpRequest($base . '/admin/creator_applications.php');
+    check($response['status'] === 302 && stripos(implode("\n", $response['headers']), 'login.php') !== false, '未登录访问创作者审核页跳转登录');
 } catch (Throwable $e) {
     fwrite(STDERR, 'ERROR: ' . $e->getMessage() . "\n");
     $failures[] = 'exception: ' . $e->getMessage();

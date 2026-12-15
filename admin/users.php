@@ -49,13 +49,15 @@ $perPage = 20;
 [$users, $total] = User::paginate($page, $perPage);
 $totalPages = max(1, (int) ceil($total / $perPage));
 
+$adminActive = 'users';
 $pageTitle = '用户管理';
 require __DIR__ . '/../partials/header.php';
+require __DIR__ . '/../partials/admin_nav.php';
 ?>
 
 <div class="admin-head">
     <h1 class="page-title">用户管理</h1>
-    <a href="<?= e(url('admin/index.php')) ?>" class="btn btn-ghost btn-sm">← 返回仪表盘</a>
+    <a href="<?= e(url('admin/index.php')) ?>" class="btn btn-ghost btn-sm">← 返回概览</a>
 </div>
 
 <div class="card" style="overflow-x:auto;">
@@ -83,8 +85,8 @@ require __DIR__ . '/../partials/header.php';
                     <td><?= e($u['nickname'] ?? '-') ?></td>
                     <td><?= e($u['email']) ?></td>
                     <td>
-                        <span class="badge <?= $u['role'] === 'admin' ? 'badge-purple' : 'badge-muted' ?>">
-                            <?= $u['role'] === 'admin' ? '管理员' : '用户' ?>
+                        <span class="badge <?= e(role_badge_class((string) $u['role'])) ?>">
+                            <?= e(role_label((string) $u['role'])) ?>
                         </span>
                     </td>
                     <td>

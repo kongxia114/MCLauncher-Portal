@@ -180,20 +180,22 @@ use App\Core\Auth;
 
 Auth::requireAdmin(); // 必须：仅管理员可访问
 
+$adminActive = 'articles';
 $pageTitle = '文章管理';
 require __DIR__ . '/../partials/header.php';
+require __DIR__ . '/../partials/admin_nav.php';
 ?>
 <!-- 后台内容 -->
 <?php require __DIR__ . '/../partials/footer.php'; ?>
 ```
 
-2. 在导航中加入口（编辑 `partials/header.php`，在管理员分支下添加链接）：
+2. 把入口加入分组导航：编辑 `partials/admin_nav.php` 的 `$adminNavGroups`，例如在「内容管理」组中加入：
+
 ```php
-<?php if (\App\Core\Auth::isAdmin()): ?>
-    <a href="<?= e(url('admin.php')) ?>" class="header-link">管理后台</a>
-    <a href="<?= e(url('admin/articles.php')) ?>" class="header-link">文章管理</a>
-<?php endif; ?>
+['articles', 'admin/articles.php', '文章管理'],
 ```
+
+> 创作者若可进入某个后台页面，应把 `Auth::requireAdmin()` 换成 `Auth::requireCreator()`，并在页面 SQL/查询中按 `created_by = Auth::id()` 限制归属。
 
 > 后台所有 POST 操作同样需要 `Csrf::guard()` 和隐藏的 `csrf_field()`。
 
@@ -216,7 +218,10 @@ require __DIR__ . '/../partials/header.php';
 | `with_input()` | 保存当前 POST 供回填 | 跳转前调用 |
 | `csrf_field()` | 输出隐藏 CSRF 输入框 | 表单内 `<?= csrf_field() ?>` |
 | `base_path('path')` | 项目根目录绝对路径 | `base_path('storage/logs')` |
-| `logger($level,$msg,$ctx)` | 写日志到 storage/logs | `logger('error','失败',[])`)` |
+| `logger($level,$msg,$ctx)` | 写日志到 storage/logs | `logger('error','失败',[])` |
+| `user_avatar_url($user)` | 有上传头像用上传文件，否则返回本地默认 identicon 地址 | `<img src="<?= e(user_avatar_url($u)) ?>">` |
+| `role_label($role)` | 角色中文名（admin/creator/user） | `role_label($user['role'])` |
+| `role_badge_class($role)` | 角色徽标样式类 | `class="badge <?= e(role_badge_class($role)) ?>"` |
 
 ---
 
@@ -228,8 +233,10 @@ require __DIR__ . '/../partials/header.php';
 | `Auth::id()` | 当前用户 ID（int\|null） |
 | `Auth::user()` | 当前用户完整信息数组（\|null） |
 | `Auth::isAdmin()` | 是否管理员（bool） |
+| `Auth::isCreator()` | 是否创作者（bool） |
 | `Auth::requireLogin()` | 未登录则跳转登录页 |
 | `Auth::requireAdmin()` | 非管理员则跳转 |
+| `Auth::requireCreator()` | 非管理员/创作者则跳转到创作中心 |
 | `Auth::attempt($user, $pass)` | 尝试登录（含限速），成功返回 true |
 | `Auth::register(array $data)` | 注册新用户，返回 ID |
 | `Auth::logout()` | 登出并销毁 session |
@@ -247,7 +254,7 @@ require __DIR__ . '/../partials/header.php';
 | `InviteCode::delete($id)` | 删除邀请码 |
 | `InviteCode::countUnused()` | 未使用数量 |
 
-> 注册模式存于 `settings` 表 `register_mode`（`open` / `invite` / `closed`），后台「站点设置」可切换，也可用 `set_setting('register_mode', 'invite')` 代码切换。
+> 注册模式存于 `settings` 表 `register_mode`（`open` / `invite` / `closed`），后台「基本功能」可切换，也可用 `set_setting('register_mode', 'invite')` 代码切换。
 
 ### 图形验证码（App\Core\Captcha）
 
@@ -275,7 +282,7 @@ if (\App\Core\Captcha::enabled('login') && !\App\Core\Captcha::verify($_POST['ca
 }
 ```
 
-验证码相关设置存于 `settings` 表，后台「站点设置 → 验证码」可改（带实时预览与测试）：
+验证码相关设置存于 `settings` 表，后台「安全设置 → 验证码」可改（带实时预览与测试）：
 
 | 键 | 取值 | 默认 | 说明 |
 |---|---|---|---|

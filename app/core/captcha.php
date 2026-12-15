@@ -6,7 +6,7 @@ namespace App\Core;
 /**
  * 图形验证码（基于 PHP GD 扩展）。
  *
- * 后台「站点设置 → 验证码」可配置（均存于 settings 表，无需改文件）：
+ * 后台「安全设置 → 验证码」可配置（均存于 settings 表，无需改文件）：
  *   captcha_enabled     1/0    总开关
  *   captcha_type        math / alnum   数学题 或 数字+英文
  *   captcha_length      3-6    字符数（仅 alnum 生效）

@@ -121,6 +121,11 @@ class Auth
         return self::check() && ($_SESSION['user_role'] ?? '') === 'admin';
     }
 
+    public static function isCreator(): bool
+    {
+        return self::check() && ($_SESSION['user_role'] ?? '') === 'creator';
+    }
+
     /** 未登录则跳转登录页。 */
     public static function requireLogin(): void
     {
@@ -137,6 +142,16 @@ class Auth
         if (!self::isAdmin()) {
             flash('error', '权限不足');
             redirect(url(''));
+        }
+    }
+
+    /** 仅管理员或创作者可进入（作品、版本、下载项管理）。 */
+    public static function requireCreator(): void
+    {
+        self::requireLogin();
+        if (!self::isAdmin() && !self::isCreator()) {
+            flash('error', '权限不足，请先申请成为创作者');
+            redirect(url('creator.php'));
         }
     }
 

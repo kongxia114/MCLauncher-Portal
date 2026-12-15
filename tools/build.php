@@ -70,7 +70,10 @@ try {
     $rootFiles = [
         '.htaccess',
         'admin.php',
+        'avatar.php',
         'captcha.php',
+        'creator.php',
+        'creator_api_key.php',
         'download.php',
         'downloads.php',
         'index.php',
@@ -83,6 +86,7 @@ try {
         'register.php',
         'sync.php',
         'user.php',
+        'works.php',
     ];
     foreach ($rootFiles as $file) {
         $src = $root . '/' . $file;

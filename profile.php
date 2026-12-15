@@ -111,15 +111,20 @@ require __DIR__ . '/partials/header.php';
 <div class="profile-layout">
     <div class="card profile-side">
         <div class="avatar-box">
-            <?php if (!empty($currentUser['avatar'])): ?>
-                <img src="<?= e(url($currentUser['avatar'])) ?>" alt="avatar" class="avatar-img">
-            <?php else: ?>
-                <div class="avatar-placeholder"><?= e(mb_substr($currentUser['nickname'] ?? $currentUser['username'], 0, 1)) ?></div>
-            <?php endif; ?>
+            <img src="<?= e(user_avatar_url($currentUser)) ?>" alt="avatar" class="avatar-img">
         </div>
         <h2 class="profile-name"><?= e($currentUser['nickname'] ?? $currentUser['username']) ?></h2>
         <p class="profile-meta">@<?= e($currentUser['username']) ?></p>
-        <p class="profile-meta">角色：<?= $currentUser['role'] === 'admin' ? '管理员' : '普通用户' ?></p>
+        <p class="profile-meta">角色：<?= e(role_label($currentUser['role'])) ?></p>
+
+        <?php if ($currentUser['role'] === 'admin'): ?>
+            <a href="<?= e(url('admin.php')) ?>" class="btn btn-ghost btn-block" style="margin-top:14px;">进入管理后台</a>
+        <?php elseif ($currentUser['role'] === 'creator'): ?>
+            <a href="<?= e(url('creator.php')) ?>" class="btn btn-ghost btn-block" style="margin-top:14px;">进入创作中心</a>
+        <?php else: ?>
+            <a href="<?= e(url('creator.php')) ?>" class="btn btn-ghost btn-block" style="margin-top:14px;">申请成为创作者</a>
+        <?php endif; ?>
+        <a href="<?= e(url('works.php?uid=' . (int) $currentUser['id'])) ?>" class="btn btn-ghost btn-block" style="margin-top:8px;">查看我的作品页</a>
 
         <form method="post" action="profile.php" class="form" enctype="multipart/form-data" style="margin-top:20px;">
             <?= csrf_field() ?>

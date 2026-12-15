@@ -25,6 +25,12 @@ class DownloadRepository
         return Database::connection()->query($sql)->fetchAll();
     }
 
+    public static function count(): int
+    {
+        self::ensureTable();
+        return (int) Database::connection()->query('SELECT COUNT(*) FROM download_repositories')->fetchColumn();
+    }
+
     public static function find(int $id): ?array
     {
         self::ensureTable();

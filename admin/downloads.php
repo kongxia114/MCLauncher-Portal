@@ -94,13 +94,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['edit']) === false) {
     $formEnabled = true;
 }
 
+$adminActive = 'downloads';
 $pageTitle = '下载仓库';
 require __DIR__ . '/../partials/header.php';
+require __DIR__ . '/../partials/admin_nav.php';
 ?>
 
 <div class="admin-head">
     <h1 class="page-title">下载仓库</h1>
-    <a href="<?= e(url('admin/index.php')) ?>" class="btn btn-ghost btn-sm">← 返回仪表盘</a>
+    <a href="<?= e(url('admin/index.php')) ?>" class="btn btn-ghost btn-sm">← 返回概览</a>
 </div>
 
 <p class="text-muted" style="margin:-8px 0 20px;">

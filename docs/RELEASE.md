@@ -120,6 +120,8 @@ dist/                         构建输出
    - `storage/logs/` 中的日志
 5. 发布包本身不包含上面这些文件，正常覆盖上传不会动到它们；但不要用“先删除整个目录再上传”的方式。
 6. 登录后台，确认首页、登录、程序列表、下载跳转正常。
+7. v1.1.0 起，首次访问会自动给 `users.role` 补充 `creator` 枚举值，并懒创建 `creator_applications`、`creator_api_keys` 表（不需要手动执行 SQL）。如果数据库账号缺少 `ALTER`/`CREATE` 权限，请先在数据库面板执行等价的 `ALTER TABLE users MODIFY COLUMN role ENUM('admin','creator','user') NOT NULL DEFAULT 'user'`，并给应用数据库账号补齐建表权限。
+8. 登录后台检查「基本功能 → 注册与邀请」「安全设置 → 验证码与接口密钥」「用户数据 → 创作者申请」「安全设置 → 创作者 API Key」页面是否正常；再检查「程序 / 作品」和前台公开作品页。
 
 ## 上线前的一次性清理
 

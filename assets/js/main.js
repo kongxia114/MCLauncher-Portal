@@ -42,7 +42,7 @@ document.addEventListener('click', function (e) {
     }
 });
 
-/* 后台站点设置页：验证码单模块交互 */
+/* 后台安全设置页：验证码单模块交互 */
 function initCaptchaAdmin() {
     var form = document.getElementById('captcha-config-form');
     var preview = document.getElementById('captcha-preview-img');

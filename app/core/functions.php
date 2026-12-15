@@ -14,6 +14,79 @@ if (!function_exists('e')) {
     }
 }
 
+if (!function_exists('user_avatar_url')) {
+    /** 用户头像地址：有上传头像用上传文件，否则使用本地生成的 GitHub 风格 identicon。 */
+    function user_avatar_url(array $user): string
+    {
+        if (!empty($user['avatar'])) {
+            return url((string) $user['avatar']);
+        }
+        return url('avatar.php?uid=' . (int) ($user['id'] ?? 0));
+    }
+}
+
+if (!function_exists('role_label')) {
+    /** 角色中文名称。 */
+    function role_label(string $role): string
+    {
+        $labels = [
+            'admin' => '管理员',
+            'creator' => '创作者',
+            'user' => '普通用户',
+        ];
+        return $labels[$role] ?? '普通用户';
+    }
+}
+
+if (!function_exists('role_badge_class')) {
+    function role_badge_class(string $role): string
+    {
+        $classes = [
+            'admin' => 'badge-purple',
+            'creator' => 'badge-amber',
+            'user' => 'badge-muted',
+        ];
+        return $classes[$role] ?? 'badge-muted';
+    }
+}
+
+if (!function_exists('creator_application_status_label')) {
+    function creator_application_status_label(string $status): string
+    {
+        $labels = ['pending' => '待审核', 'approved' => '已通过', 'rejected' => '未通过'];
+        return $labels[$status] ?? '未知';
+    }
+}
+
+if (!function_exists('creator_application_status_badge')) {
+    function creator_application_status_badge(string $status): string
+    {
+        $classes = ['pending' => 'badge-amber', 'approved' => 'badge-success', 'rejected' => 'badge-danger'];
+        return $classes[$status] ?? 'badge-muted';
+    }
+}
+
+if (!function_exists('creator_api_key_status_label')) {
+    function creator_api_key_status_label(string $status): string
+    {
+        $labels = ['pending' => '待审核', 'active' => '已生效', 'rejected' => '已拒绝', 'revoked' => '已吊销'];
+        return $labels[$status] ?? '未知';
+    }
+}
+
+if (!function_exists('creator_api_key_status_badge')) {
+    function creator_api_key_status_badge(string $status): string
+    {
+        $classes = [
+            'pending' => 'badge-amber',
+            'active' => 'badge-success',
+            'rejected' => 'badge-danger',
+            'revoked' => 'badge-muted',
+        ];
+        return $classes[$status] ?? 'badge-muted';
+    }
+}
+
 if (!function_exists('config')) {
     /** 读取配置项，支持点号分隔，如 config('db.host')。 */
     function config(string $key, $default = null)

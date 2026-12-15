@@ -144,7 +144,7 @@ GET /api/program.php?slug=mclauncher
 
 ### API Key（可选）
 
-后台「站点设置 → JSON API 访问密钥」可以生成密钥：
+后台「安全设置 → JSON API 访问密钥」可以生成密钥：
 
 - 生成后，所有 `/api/*.php` 请求必须携带密钥
 - 支持请求头：
@@ -167,6 +167,13 @@ Authorization: Bearer <key>
 
 API Key 只能挡住普通爬虫和随机脚本；公开网页本身仍可被浏览。启动器里携带的 key 也可能被提取，因此它不是强安全机制。
 
+### 创作者个人 API Key（一人一码）
+
+- 只有创作者（或管理员）可以在「创作中心 → API Key」提交申请；普通用户不能直接申请
+- 每个创作者最多一条 API Key 记录，管理员在「安全设置 → 创作者 API Key」审核签发或吊销
+- 个人 Key 与站点总 Key 都是 `/api/*.php` 的可接受凭据；站点总 Key 仍用于启动器内置密钥
+- 吊销后旧 Key 立即失效，创作者可以重新申请；账号被管理员改为普通用户时其个人 Key 会自动吊销
+
 ### 发布后同步接口
 
 GitHub Actions 发布工作流创建 Release 后会请求：
@@ -176,7 +183,7 @@ POST /sync.php
 X-Sync-Key: <同步密钥>
 ```
 
-- 使用后台「站点设置 → 发布同步密钥」单独生成的密钥，不再复用启动器 JSON API 的 `api_key`
+- 使用后台「安全设置 → 发布同步密钥」单独生成的密钥，不再复用启动器 JSON API 的 `api_key`
 - GitHub 仓库需要配置 Secret **`SYNC_API_KEY`**
 - 需要站点先启用同步密钥，否则 `/sync.php` 返回 503，避免公开触发同步
 - 只接受 POST；返回 JSON 同步结果
@@ -185,9 +192,10 @@ X-Sync-Key: <同步密钥>
 
 ### 密钥安全说明
 
-- JSON API Key 和同步密钥都是 `random_bytes(24)` 生成的 48 位十六进制字符串（192 位随机熵）
-- 比较使用 `hash_equals()`，避免简单字符串比较的时序差异
-- 站点端两份密钥目前保存在 MySQL `settings` 表的明文字段中；数据库或面板被攻破时可能泄露
+- JSON API Key、同步密钥和创作者个人 API Key 都是 `random_bytes(24)` 生成的 48 位十六进制字符串（192 位随机熵）
+- 站点总 Key 和同步密钥比较使用 `hash_equals()`；创作者个人 Key 通过数据库唯一索引匹配，并校验对应用户仍是启用状态的创作者/管理员
+- 站点总 Key、同步密钥保存在 MySQL `settings` 表的明文字段中；创作者个人 Key 保存在 `creator_api_keys` 表中（当前也为明文，需在页面上展示给创作者）；数据库或面板被攻破时可能泄露
+- 创作者个人 Key 每个用户最多一条记录，吊销/降级时旧 Key 失效
 - GitHub Actions Secret 由 GitHub 加密保存，只在 workflow 中注入
 - JSON API Key 会编译进启动器客户端，任何人都可能从发布包中提取；它只能作为防爬虫/防误用的门槛，不是强安全凭据
 - 同步密钥只用于 `/sync.php`，不进入启动器客户端；但仍应视为共享密钥

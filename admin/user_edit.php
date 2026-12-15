@@ -4,6 +4,7 @@ require __DIR__ . '/../app/core/bootstrap.php';
 use App\Core\Auth;
 use App\Core\Csrf;
 use App\Core\Validator;
+use App\Models\CreatorApiKey;
 use App\Models\User;
 
 Auth::requireAdmin();
@@ -47,7 +48,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $errors[] = $err;
             }
         }
-        if ($role !== 'admin' && $role !== 'user') {
+        if (!in_array($role, ['admin', 'creator', 'user'], true)) {
             $errors[] = '角色不正确';
         }
         $wasActiveAdmin = $target['role'] === 'admin' && (int) $target['status'] === 1;
@@ -64,6 +65,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         User::updateByAdmin($uid, $username, $nickname, $email, $bio, $role, $status);
+        if ($target['role'] !== 'user' && $role === 'user') {
+            try {
+                CreatorApiKey::revokeForUser($uid, (int) Auth::id(), '账号角色已变更为普通用户');
+            } catch (\Throwable $e) {
+                logger('error', '降级用户时吊销创作者 API Key 失败', ['user_id' => $uid, 'error' => $e->getMessage()]);
+            }
+        }
         flash('success', '账号资料已保存');
         redirect(url('admin/user_edit.php?uid=' . $uid));
     }
@@ -112,8 +120,10 @@ $formBio = old('bio', (string) ($target['bio'] ?? ''));
 $formRole = $isSelf ? 'admin' : old('role', (string) $target['role']);
 $formStatus = $isSelf ? 1 : (int) old('status', (string) $target['status']);
 
+$adminActive = 'users';
 $pageTitle = '编辑账号';
 require __DIR__ . '/../partials/header.php';
+require __DIR__ . '/../partials/admin_nav.php';
 ?>
 
 <div class="admin-head">
@@ -123,18 +133,14 @@ require __DIR__ . '/../partials/header.php';
 
 <div class="card user-admin-summary">
     <div class="user-admin-avatar">
-        <?php if (!empty($target['avatar'])): ?>
-            <img class="avatar avatar-lg" src="<?= e(url($target['avatar'])) ?>" alt="<?= e($target['nickname'] ?: $target['username']) ?>">
-        <?php else: ?>
-            <span class="avatar avatar-lg avatar-initial"><?= e(mb_substr($target['nickname'] ?: $target['username'], 0, 1)) ?></span>
-        <?php endif; ?>
+        <img class="avatar avatar-lg" src="<?= e(user_avatar_url($target)) ?>" alt="<?= e($target['nickname'] ?: $target['username']) ?>">
     </div>
     <div class="user-admin-info">
         <h2 style="font-size:20px;margin:0 0 4px;"><?= e($target['nickname'] ?: $target['username']) ?></h2>
         <div class="text-muted">@<?= e($target['username']) ?> · ID <?= (int) $target['id'] ?></div>
         <div class="repo-meta" style="margin-top:8px;">
-            <span class="badge <?= $target['role'] === 'admin' ? 'badge-purple' : 'badge-muted' ?>">
-                <?= $target['role'] === 'admin' ? '管理员' : '普通用户' ?>
+            <span class="badge <?= e(role_badge_class((string) $target['role'])) ?>">
+                <?= e(role_label((string) $target['role'])) ?>
             </span>
             <span class="badge <?= (int) $target['status'] === 1 ? 'badge-success' : 'badge-danger' ?>">
                 <?= (int) $target['status'] === 1 ? '正常' : '已封禁' ?>
@@ -184,6 +190,7 @@ require __DIR__ . '/../partials/header.php';
                 <label class="form-label" for="edit-role">角色</label>
                 <select class="input" id="edit-role" name="role" <?= $isSelf ? 'disabled' : '' ?>>
                     <option value="user" <?= $formRole === 'user' ? 'selected' : '' ?>>普通用户</option>
+                    <option value="creator" <?= $formRole === 'creator' ? 'selected' : '' ?>>创作者</option>
                     <option value="admin" <?= $formRole === 'admin' ? 'selected' : '' ?>>管理员</option>
                 </select>
             </div>

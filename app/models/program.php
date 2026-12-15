@@ -11,7 +11,7 @@ use PDO;
  */
 class Program
 {
-    public static function all(bool $publishedOnly = false): array
+    public static function all(bool $publishedOnly = false, ?int $createdBy = null): array
     {
         self::ensureTable();
         $sql = 'SELECT p.id, p.slug, p.name, p.description, p.language, p.sort_order, p.is_published,
@@ -19,14 +19,25 @@ class Program
                        (SELECT u.username FROM users u WHERE u.id = p.created_by LIMIT 1) AS publisher_username,
                        (SELECT u.nickname FROM users u WHERE u.id = p.created_by LIMIT 1) AS publisher_nickname
                 FROM programs p';
+        $where = [];
+        $params = [];
         if ($publishedOnly) {
-            $sql .= ' WHERE p.is_published = 1';
+            $where[] = 'p.is_published = 1';
+        }
+        if ($createdBy !== null) {
+            $where[] = 'p.created_by = ?';
+            $params[] = $createdBy;
+        }
+        if ($where) {
+            $sql .= ' WHERE ' . implode(' AND ', $where);
         }
         $sql .= ' ORDER BY p.sort_order ASC, p.id ASC';
-        return Database::connection()->query($sql)->fetchAll();
+        $stmt = Database::connection()->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->fetchAll();
     }
 
-    public static function allPublishedWithStats(): array
+    public static function allPublishedWithStats(?int $createdBy = null): array
     {
         self::ensureTable();
         ProgramVersion::ensureTable();
@@ -45,9 +56,16 @@ class Program
                           JOIN program_versions v2 ON v2.id = a.version_id
                          WHERE v2.program_id = p.id AND v2.is_published = 1 AND a.is_published = 1) AS download_count
                 FROM programs p
-                WHERE p.is_published = 1
-                ORDER BY p.sort_order ASC, p.id ASC';
-        $programs = Database::connection()->query($sql)->fetchAll();
+                WHERE p.is_published = 1';
+        $params = [];
+        if ($createdBy !== null) {
+            $sql .= ' AND p.created_by = ?';
+            $params[] = $createdBy;
+        }
+        $sql .= ' ORDER BY p.sort_order ASC, p.id ASC';
+        $stmt = Database::connection()->prepare($sql);
+        $stmt->execute($params);
+        $programs = $stmt->fetchAll();
         // 同一日期的版本靠 publish 顺序的 id 会颠倒，统一用版本号排序后回填最新版本。
         foreach ($programs as $index => $program) {
             $versions = ProgramVersion::byProgram((int) $program['id'], true);
@@ -135,6 +153,27 @@ class Program
         $stmt->execute([$name, $slug, $description, $language, $sortOrder, $published ? 1 : 0,
                         $createdBy, $sourceRepositoryId]);
         return (int) $pdo->lastInsertId();
+    }
+
+    public static function countAll(bool $publishedOnly = false, ?int $createdBy = null): int
+    {
+        self::ensureTable();
+        $sql = 'SELECT COUNT(*) FROM programs p';
+        $where = [];
+        $params = [];
+        if ($publishedOnly) {
+            $where[] = 'p.is_published = 1';
+        }
+        if ($createdBy !== null) {
+            $where[] = 'p.created_by = ?';
+            $params[] = $createdBy;
+        }
+        if ($where) {
+            $sql .= ' WHERE ' . implode(' AND ', $where);
+        }
+        $stmt = Database::connection()->prepare($sql);
+        $stmt->execute($params);
+        return (int) $stmt->fetchColumn();
     }
 
     public static function delete(int $id): bool

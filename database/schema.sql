@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS `users` (
     `nickname`   VARCHAR(50)  DEFAULT NULL,
     `avatar`     VARCHAR(255) DEFAULT NULL COMMENT '头像相对路径',
     `bio`        VARCHAR(500) DEFAULT NULL COMMENT '个人介绍',
-    `role`       ENUM('admin','user') NOT NULL DEFAULT 'user',
+    `role`       ENUM('admin','creator','user') NOT NULL DEFAULT 'user',
     `status`     TINYINT(1)   NOT NULL DEFAULT 1 COMMENT '1=启用 0=禁用',
     `created_at` DATETIME     NOT NULL,
     `updated_at` DATETIME     DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
@@ -141,4 +141,42 @@ CREATE TABLE IF NOT EXISTS `program_assets` (
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_version_platform` (`version_id`, `platform`),
     KEY `idx_program_assets_repository` (`repository_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
+-- 创作者申请：普通用户申请成为创作者，管理员审核通过后自动升级角色
+CREATE TABLE IF NOT EXISTS `creator_applications` (
+    `id`            INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `user_id`       INT UNSIGNED NOT NULL,
+    `reason`        TEXT         NOT NULL,
+    `portfolio_url` VARCHAR(255) DEFAULT NULL,
+    `status`        ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
+    `admin_note`    VARCHAR(500) DEFAULT NULL,
+    `reviewed_by`   INT UNSIGNED DEFAULT NULL,
+    `reviewed_at`   DATETIME     DEFAULT NULL,
+    `created_at`    DATETIME     NOT NULL,
+    `updated_at`    DATETIME     DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_creator_applications_user` (`user_id`),
+    KEY `idx_creator_applications_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+
+-- 创作者 API Key：每个创作者最多一条记录（一人一码），由管理员签发
+CREATE TABLE IF NOT EXISTS `creator_api_keys` (
+    `id`            INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `user_id`       INT UNSIGNED NOT NULL,
+    `api_key`       CHAR(48)     DEFAULT NULL,
+    `status`        ENUM('pending','active','rejected','revoked') NOT NULL DEFAULT 'pending',
+    `reason`        VARCHAR(500) DEFAULT NULL,
+    `admin_note`    VARCHAR(500) DEFAULT NULL,
+    `reviewed_by`   INT UNSIGNED DEFAULT NULL,
+    `reviewed_at`   DATETIME     DEFAULT NULL,
+    `last_used_at`  DATETIME     DEFAULT NULL,
+    `created_at`    DATETIME     NOT NULL,
+    `updated_at`    DATETIME     DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_creator_api_keys_user` (`user_id`),
+    UNIQUE KEY `uk_creator_api_keys_key` (`api_key`),
+    KEY `idx_creator_api_keys_status` (`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

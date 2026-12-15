@@ -44,7 +44,15 @@ require __DIR__ . '/partials/header.php';
                     <?php if (!empty($p['language'])): ?>
                         <span class="repo-language"><span class="language-dot"></span><?= e($p['language']) ?></span>
                     <?php endif; ?>
-                    <span>发布者 <?php if ($publisher !== ''): ?>@<?= e($publisher) ?><?php else: ?>站长<?php endif; ?></span>
+                    <span>发布者
+                        <?php if ($publisher !== '' && (int) $p['created_by'] > 0): ?>
+                            <a href="<?= e(url('works.php?uid=' . (int) $p['created_by'])) ?>">@<?= e($publisher) ?></a>
+                        <?php elseif ($publisher !== ''): ?>
+                            @<?= e($publisher) ?>
+                        <?php else: ?>
+                            站长
+                        <?php endif; ?>
+                    </span>
                     <?php if (!empty($p['latest_version'])): ?>
                         <span>最新版本 <?= e($p['latest_version']) ?></span>
                     <?php else: ?>

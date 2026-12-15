@@ -8,7 +8,10 @@ use App\Models\Program;
 use App\Models\ProgramAsset;
 use App\Models\ProgramVersion;
 
-Auth::requireAdmin();
+Auth::requireCreator();
+$isAdmin = Auth::isAdmin();
+$ownerId = (int) Auth::id();
+$adminActive = 'programs';
 
 $versionId = max(0, (int) ($_GET['version'] ?? $_POST['version_id'] ?? 0));
 $version = $versionId > 0 ? ProgramVersion::find($versionId) : null;
@@ -19,6 +22,10 @@ if (!$version) {
 $program = Program::find((int) $version['program_id']);
 if (!$program) {
     flash('error', '找不到该版本所属的程序');
+    redirect(url('admin/programs.php'));
+}
+if (!$isAdmin && (int) $program['created_by'] !== $ownerId) {
+    flash('error', '只能管理自己的作品');
     redirect(url('admin/programs.php'));
 }
 
@@ -37,7 +44,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string) ($_POST['action'] ?? '');
 
     if ($action === 'delete') {
-        ProgramAsset::delete((int) ($_POST['id'] ?? 0));
+        $deleteId = (int) ($_POST['id'] ?? 0);
+        $targetAsset = $deleteId > 0 ? ProgramAsset::find($deleteId) : null;
+        if (!$targetAsset || (int) $targetAsset['version_id'] !== $versionId) {
+            flash('error', '找不到该下载项');
+            redirect(url('admin/assets.php?version=' . $versionId));
+        }
+        ProgramAsset::delete($deleteId);
         flash('success', '下载项已删除');
         redirect(url('admin/assets.php?version=' . $versionId));
     }
@@ -52,6 +65,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $fileSizeRaw = trim((string) ($_POST['file_size'] ?? '0'));
         $sha256 = strtolower(trim((string) ($_POST['sha256'] ?? '')));
         $published = isset($_POST['is_published']);
+
+        if ($id > 0) {
+            $existingAsset = ProgramAsset::find($id);
+            if (!$existingAsset || (int) $existingAsset['version_id'] !== $versionId) {
+                flash('error', '找不到该下载项');
+                redirect(url('admin/assets.php?version=' . $versionId));
+            }
+        }
 
         $errors = [];
         if (!isset($platforms[$platform])) {
@@ -118,6 +139,7 @@ $formPublished = $editing ? (int) $editing['is_published'] === 1 : true;
 
 $pageTitle = '下载项管理';
 require __DIR__ . '/../partials/header.php';
+require __DIR__ . '/../partials/admin_nav.php';
 ?>
 
 <div class="admin-head">
@@ -131,7 +153,11 @@ require __DIR__ . '/../partials/header.php';
 
 <?php if (!$repositories): ?>
     <div class="alert alert-error">
-        还没有下载仓库，请先到 <a href="<?= e(url('admin/downloads.php')) ?>">下载仓库</a> 添加基础地址。
+        <?php if ($isAdmin): ?>
+            还没有下载仓库，请先到 <a href="<?= e(url('admin/downloads.php')) ?>">下载仓库</a> 添加基础地址。
+        <?php else: ?>
+            还没有可用的下载仓库，请联系管理员添加。
+        <?php endif; ?>
     </div>
 <?php endif; ?>
 

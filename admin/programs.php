@@ -5,7 +5,11 @@ use App\Core\Auth;
 use App\Core\Csrf;
 use App\Models\Program;
 
-Auth::requireAdmin();
+Auth::requireCreator();
+$isAdmin = Auth::isAdmin();
+$ownerId = (int) Auth::id();
+$adminActive = 'programs';
+$noun = $isAdmin ? '程序' : '作品';
 
 $editing = null;
 $editingId = max(0, (int) ($_GET['edit'] ?? 0));
@@ -15,8 +19,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string) ($_POST['action'] ?? '');
 
     if ($action === 'delete') {
-        Program::delete((int) ($_POST['id'] ?? 0));
-        flash('success', '程序及其版本、下载项已删除');
+        $deleteId = (int) ($_POST['id'] ?? 0);
+        $target = $deleteId > 0 ? Program::find($deleteId) : null;
+        if (!$target) {
+            flash('error', '找不到该' . $noun);
+            redirect(url('admin/programs.php'));
+        }
+        if (!$isAdmin && (int) $target['created_by'] !== $ownerId) {
+            flash('error', '只能操作自己的作品');
+            redirect(url('admin/programs.php'));
+        }
+        Program::delete($deleteId);
+        flash('success', $noun . '及其版本、下载项已删除');
         redirect(url('admin/programs.php'));
     }
 
@@ -29,11 +43,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $sortOrder = (int) ($_POST['sort_order'] ?? 0);
         $published = isset($_POST['is_published']);
 
+        if ($id > 0) {
+            $existing = Program::find($id);
+            if (!$existing) {
+                flash('error', '找不到该' . $noun);
+                redirect(url('admin/programs.php'));
+            }
+            if (!$isAdmin && (int) $existing['created_by'] !== $ownerId) {
+                flash('error', '只能编辑自己的作品');
+                redirect(url('admin/programs.php'));
+            }
+        }
+
         $errors = [];
         if ($name === '') {
-            $errors[] = '请填写程序名称';
+            $errors[] = '请填写' . $noun . '名称';
         } elseif (mb_strlen($name) > 100) {
-            $errors[] = '程序名称不能超过 100 个字符';
+            $errors[] = $noun . '名称不能超过 100 个字符';
         }
         if ($slug === '') {
             $errors[] = '请填写 URL 标识';
@@ -57,7 +83,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         Program::save($id > 0 ? $id : null, $name, $slug, $description, $language, $sortOrder, $published, Auth::id());
-        flash('success', '程序已保存');
+        flash('success', $noun . '已保存');
         redirect(url('admin/programs.php'));
     }
 
@@ -68,12 +94,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 if ($editingId > 0) {
     $editing = Program::find($editingId);
     if (!$editing) {
-        flash('error', '找不到该程序');
+        flash('error', '找不到该' . $noun);
+        redirect(url('admin/programs.php'));
+    }
+    if (!$isAdmin && (int) $editing['created_by'] !== $ownerId) {
+        flash('error', '只能编辑自己的作品');
         redirect(url('admin/programs.php'));
     }
 }
 
-$programs = Program::all(false);
+$programs = Program::all(false, $isAdmin ? null : $ownerId);
 $formName = old('name', (string) ($editing['name'] ?? ''));
 $formSlug = old('slug', (string) ($editing['slug'] ?? ''));
 $formDescription = old('description', (string) ($editing['description'] ?? ''));
@@ -81,17 +111,22 @@ $formLanguage = old('language', (string) ($editing['language'] ?? ''));
 $formSort = old('sort_order', (string) ($editing['sort_order'] ?? 0));
 $formPublished = $editing ? (int) $editing['is_published'] === 1 : true;
 
-$pageTitle = '程序管理';
+$pageTitle = $isAdmin ? '程序管理' : '我的作品';
 require __DIR__ . '/../partials/header.php';
+require __DIR__ . '/../partials/admin_nav.php';
 ?>
 
 <div class="admin-head">
-    <h1 class="page-title">程序管理</h1>
-    <a href="<?= e(url('admin/index.php')) ?>" class="btn btn-ghost btn-sm">← 返回仪表盘</a>
+    <h1 class="page-title"><?= e($pageTitle) ?></h1>
+    <a href="<?= e(url($isAdmin ? 'admin/index.php' : 'creator.php')) ?>" class="btn btn-ghost btn-sm">← 返回<?= $isAdmin ? '仪表盘' : '创作中心' ?></a>
 </div>
 
 <p class="text-muted" style="margin:-8px 0 20px;">
-    程序只负责前台展示；版本下载项关联到「下载仓库」里的外部基础地址。用户会先看到下载列表，再点进程序看版本。
+    <?php if ($isAdmin): ?>
+        程序只负责前台展示；版本下载项关联到「下载仓库」里的外部基础地址。用户会先看到下载列表，再点进程序看版本。
+    <?php else: ?>
+        这里只显示你创建的作品；进入作品后可以管理版本和各平台下载项。下载仓库由管理员维护。
+    <?php endif; ?>
 </p>
 
 <div class="card" style="overflow-x:auto;">
@@ -109,7 +144,7 @@ require __DIR__ . '/../partials/header.php';
         </thead>
         <tbody>
             <?php if (!$programs): ?>
-                <tr><td colspan="7" style="text-align:center;padding:40px;opacity:.6;">还没有程序，请在下方添加</td></tr>
+                <tr><td colspan="7" style="text-align:center;padding:40px;opacity:.6;">还没有<?= e($noun) ?>，请在下方添加</td></tr>
             <?php endif; ?>
             <?php foreach ($programs as $p): ?>
                 <tr>
@@ -126,7 +161,7 @@ require __DIR__ . '/../partials/header.php';
                     <td>
                         <a href="<?= e(url('admin/versions.php?program=' . (int) $p['id'])) ?>" class="btn btn-ghost btn-xs">版本管理</a>
                         <a href="<?= e(url('admin/programs.php?edit=' . (int) $p['id'])) ?>" class="btn btn-ghost btn-xs">编辑</a>
-                        <form method="post" action="programs.php" style="display:inline;" onsubmit="return confirm('确认删除该程序？其版本和下载项也会删除。');">
+                        <form method="post" action="programs.php" style="display:inline;" onsubmit="return confirm('确认删除该<?= e($noun) ?>？其版本和下载项也会删除。');">
                             <?= csrf_field() ?>
                             <input type="hidden" name="action" value="delete">
                             <input type="hidden" name="id" value="<?= (int) $p['id'] ?>">
@@ -140,14 +175,14 @@ require __DIR__ . '/../partials/header.php';
 </div>
 
 <div class="card" style="margin-top:24px;">
-    <h2 class="section-title" style="margin-top:0;"><?= $editing ? '编辑程序' : '添加程序' ?></h2>
+    <h2 class="section-title" style="margin-top:0;"><?= $editing ? e('编辑' . $noun) : e('添加' . $noun) ?></h2>
     <form method="post" action="programs.php" class="form">
         <?= csrf_field() ?>
         <input type="hidden" name="action" value="save">
         <input type="hidden" name="id" value="<?= (int) ($editing['id'] ?? 0) ?>">
 
         <div class="form-row">
-            <label class="form-label" for="program-name">程序名称</label>
+            <label class="form-label" for="program-name"><?= e($noun) ?>名称</label>
             <input class="input" id="program-name" type="text" name="name" maxlength="100"
                    value="<?= e($formName) ?>" placeholder="例如：MCLauncher" required>
         </div>
@@ -160,9 +195,9 @@ require __DIR__ . '/../partials/header.php';
         </div>
 
         <div class="form-row">
-            <label class="form-label" for="program-description">程序介绍</label>
+            <label class="form-label" for="program-description"><?= e($noun) ?>介绍</label>
             <textarea class="input" id="program-description" name="description" rows="3"
-                      placeholder="一句话说明这个程序是做什么的"><?= e($formDescription) ?></textarea>
+                      placeholder="一句话说明这个<?= e($noun) ?>是做什么的"><?= e($formDescription) ?></textarea>
         </div>
 
         <div class="form-row">
@@ -181,12 +216,12 @@ require __DIR__ . '/../partials/header.php';
         <div class="form-row">
             <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
                 <input type="checkbox" name="is_published" value="1" <?= $formPublished ? 'checked' : '' ?>>
-                <span>在下载列表展示该程序</span>
+                <span>在下载列表展示该<?= e($noun) ?></span>
             </label>
         </div>
 
         <div style="display:flex;gap:10px;margin-top:16px;">
-            <button type="submit" class="btn btn-primary"><?= $editing ? '保存修改' : '添加程序' ?></button>
+            <button type="submit" class="btn btn-primary"><?= $editing ? '保存修改' : e('添加' . $noun) ?></button>
             <?php if ($editing): ?>
                 <a href="<?= e(url('admin/programs.php')) ?>" class="btn btn-ghost">取消编辑</a>
             <?php endif; ?>

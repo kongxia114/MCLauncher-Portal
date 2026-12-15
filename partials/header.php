@@ -31,6 +31,8 @@ $selfUrl     = $currentUser ? url('user.php?uid=' . (int) $currentUser['id']) : 
                 <a href="<?= e($selfUrl) ?>" class="header-link">我的主页</a>
                 <?php if (\App\Core\Auth::isAdmin()): ?>
                     <a href="<?= e(url('admin.php')) ?>" class="header-link">管理后台</a>
+                <?php elseif (\App\Core\Auth::isCreator()): ?>
+                    <a href="<?= e(url('creator.php')) ?>" class="header-link">创作中心</a>
                 <?php endif; ?>
             <?php endif; ?>
         </nav>
@@ -39,11 +41,7 @@ $selfUrl     = $currentUser ? url('user.php?uid=' . (int) $currentUser['id']) : 
             <?php if ($currentUser): ?>
                 <details class="user-menu">
                     <summary class="user-menu-trigger">
-                        <?php if (!empty($currentUser['avatar'])): ?>
-                            <img class="avatar avatar-sm" src="<?= e(url($currentUser['avatar'])) ?>" alt="<?= e($displayName) ?>">
-                        <?php else: ?>
-                            <span class="avatar avatar-sm avatar-initial"><?= e(mb_substr($displayName !== '' ? $displayName : '?', 0, 1)) ?></span>
-                        <?php endif; ?>
+                        <img class="avatar avatar-sm" src="<?= e(user_avatar_url($currentUser)) ?>" alt="<?= e($displayName) ?>">
                         <span class="user-menu-name"><?= e($displayName) ?></span>
                         <span class="caret" aria-hidden="true"></span>
                     </summary>
@@ -56,6 +54,11 @@ $selfUrl     = $currentUser ? url('user.php?uid=' . (int) $currentUser['id']) : 
                         <a href="<?= e(url('profile.php')) ?>">账号设置</a>
                         <?php if (\App\Core\Auth::isAdmin()): ?>
                             <a href="<?= e(url('admin.php')) ?>">管理后台</a>
+                        <?php elseif (\App\Core\Auth::isCreator()): ?>
+                            <a href="<?= e(url('creator.php')) ?>">创作中心</a>
+                            <a href="<?= e(url('creator_api_key.php')) ?>">API Key</a>
+                        <?php else: ?>
+                            <a href="<?= e(url('creator.php')) ?>">申请成为创作者</a>
                         <?php endif; ?>
                         <div class="dropdown-divider"></div>
                         <a href="<?= e(url('logout.php')) ?>">退出登录</a>
